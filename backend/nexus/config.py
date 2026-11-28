@@ -45,6 +45,13 @@ DEFAULTS = {
     "stt_mode": "local",
     "stt_provider": "",
     "stt_remote_model": "whisper-1",
+    # immagini: "local" = Z-Image-Turbo su questo PC, "brain" = un provider di Cervello, "custom" = indirizzo/modello a scelta
+    "image_mode": "local",
+    "image_provider": "",
+    "image_service": "openai",
+    "image_url": "",
+    "image_key": "",
+    "image_model": "",
     # orecchie
     "wake_word": "hey_jarvis",          # hey_jarvis | alexa | hey_mycroft | name (= chiamalo col suo nome)
     "agent_name": "Nexus",               # come si chiama l'agente (e, con wake_word "name", come lo svegli: "Ehi <nome>")
@@ -111,9 +118,11 @@ class Config(dict):
     def public(self):
         keys = ["model", "wake_word", "agent_name", "personality", "browser_mcp", "wake_model", "wake_sensitivity", "wake_threshold", "wake_enabled", "voice", "voice_speed",
                 "robot_strength", "language", "screen_scale", "browser", "auto_mode", "provider", "stt_mode", "stt_provider",
-                "stt_remote_model", "stt_model"] + (["setup_done"] if IS_WIN or getattr(sys, "frozen", False) else [])
+                "stt_remote_model", "stt_model", "image_mode", "image_provider", "image_service", "image_url", "image_model"] + (["setup_done"] if IS_WIN or getattr(sys, "frozen", False) else [])
         from .providers import public as pub
         out = {k: self[k] for k in keys}
         out["providers"] = [pub(p) for p in self["providers"]]
         out["model"] = self.active_provider().get("model", "")
+        k = self.get("image_key") or ""
+        out["image_key_hint"] = ("…" + k[-4:]) if k else ""        # la chiave non esce mai intera
         return out

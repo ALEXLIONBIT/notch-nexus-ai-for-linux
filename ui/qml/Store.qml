@@ -16,6 +16,8 @@ Item {
     property var browsers: []            // [{id, name}] trovati dal backend
     property var presets: ({})           // tipi di provider (Ollama, OpenAI, Groq…)
     property var providerModels: []      // modelli caricati dal provider in modifica
+    property var imageModels: []         // modelli di immagini trovati (Personalizza → Immagini)
+    property string imageModelsMsg: ""
     property string providerMsg: ""
     property var update: ({ current: "", behind: 0, news: [], error: "" })
     // aggiornamenti di quello che sta attorno a NEXUS (Ollama, modelli, programmi del sistema)
@@ -263,6 +265,7 @@ Item {
                 store.modelTags = m
                 break
             }
+            case "image_models": store.imageModels = d.models; store.imageModelsMsg = d.error ? d.error : (d.models.length ? "" : tr.t("Nessun modello di immagini trovato: scrivi il nome a mano")); break
             case "provider_models": store.providerModels = d.models; store.providerMsg = d.models.length + tr.t(" modelli trovati"); store.providerOk = true; break
             case "provider_result": store.providerMsg = d.text; store.providerOk = d.ok; break
             case "session":

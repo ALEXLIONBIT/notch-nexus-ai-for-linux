@@ -29,6 +29,7 @@ import org.json.JSONObject
 object WatchSync {
     const val PATH = "/nexus/config"
     const val REQUEST = "/nexus/request"
+    const val IMAGE = "/nexus/image"          // l'orologio chiede un'immagine al telefono
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pending: Job? = null
     var status by mutableStateOf("")
@@ -44,7 +45,9 @@ object WatchSync {
             .put("dotShape", Prefs.dotShape).put("glow", Prefs.glow.toDouble()).put("customEye", Prefs.customEye)
             .put("customMouth", Prefs.customMouth).put("palette", Prefs.palette.joinToString(",") { (it.toLong() and 0xFFFFFFFFL).toString() })
             .put("speechRate", Prefs.speechRate.toDouble()).put("speechPitch", Prefs.speechPitch.toDouble())
-            .put("autoMode", Prefs.autoMode).toString()
+            .put("autoMode", Prefs.autoMode)
+            .put("image", JSONObject().put("mode", Prefs.imgMode).put("brain", Prefs.imgBrain).put("service", Prefs.imgService)
+                .put("url", Prefs.imageUrl).put("key", Prefs.imgKey).put("model", Prefs.imgModel)).toString()
     }
 
     /** Dopo ogni salvataggio delle impostazioni (raggruppa i salvataggi ravvicinati). */
@@ -78,6 +81,16 @@ class PhoneWearService : WearableListenerService() {
     }
 
     override fun onRequest(nodeId: String, path: String, request: ByteArray): Task<ByteArray>? {
+        if (path == WatchSync.IMAGE) return Tasks.call(relayPool) {
+            // l'orologio chiede un'immagine: la crea il telefono (con le sue impostazioni), la salva in Galleria
+            // e gli rimanda una versione piccola. Risposta: "ok" + JPEG, oppure "err" + messaggio.
+            try {
+                val r = JSONObject(request.decodeToString())
+                val data = kotlinx.coroutines.runBlocking { Images.bytes(r.optString("prompt"), r.optString("shape", "quadrata")) }
+                Images.save(applicationContext, data)
+                "ok".toByteArray() + Images.thumb(data)
+            } catch (ex: Throwable) { ("err" + (ex.message ?: ex.toString()).take(300)).toByteArray() }
+        }
         if (path != "/nexus/http") return null
         return Tasks.call(relayPool) {
             val out = JSONObject()

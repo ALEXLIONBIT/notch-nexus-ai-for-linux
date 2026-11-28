@@ -92,13 +92,13 @@ class MainActivity : ComponentActivity() {
 
     /** Configurazione automatica via adb: am start -n dev.nexus.assistant/.ui.MainActivity --es provider_url ... */
     private fun applySetupExtras(i: Intent?) {
-        i?.getStringExtra("image_url")?.let { if (i.getStringExtra("provider_url") == null) { Prefs.imageUrl = it; Prefs.save() } }
+        i?.getStringExtra("image_url")?.let { if (i.getStringExtra("provider_url") == null) { Prefs.imageUrl = it; Prefs.imgMode = "custom"; Prefs.imgService = "nexus"; Prefs.save() } }
         val url = i?.getStringExtra("provider_url") ?: return
         val p = Provider(name = i.getStringExtra("provider_name") ?: tr("Il mio PC"), preset = "ollama",
             kind = i.getStringExtra("provider_kind") ?: "ollama", baseUrl = url, model = i.getStringExtra("provider_model") ?: "qwen3.5:4b")
         Prefs.providers.firstOrNull { it.baseUrl == url }?.let { Prefs.upsert(p.copy(id = it.id), true) } ?: Prefs.upsert(p, true)
         i.getStringExtra("user_name")?.let { Prefs.userName = it; Prefs.save() }
-        i.getStringExtra("image_url")?.let { Prefs.imageUrl = it; Prefs.save() }
+        i.getStringExtra("image_url")?.let { Prefs.imageUrl = it; Prefs.imgMode = "custom"; Prefs.imgService = "nexus"; Prefs.save() }
     }
 
     @Composable
@@ -258,9 +258,7 @@ class MainActivity : ComponentActivity() {
             Text(tr("Modalità"), color = th.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Text(tr("Manuale: chiede conferma prima di comandi e azioni importanti. Auto: fa tutto da solo (puoi anche dire “mettiti in automode”)."), color = th.inkSoft, fontSize = 13.sp)
             Chips(listOf("manuale", "auto"), listOf(tr("Manuale"), tr("⚡ Auto")), if (Prefs.autoMode) "auto" else "manuale") { Prefs.autoMode = it == "auto"; Prefs.save() }
-            Text(tr("Immagini"), color = th.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text(tr("Server di NEXUS sul PC (Z-Image-Turbo). Se è vuoto usa il PC del tuo cervello Ollama, oppure OpenAI."), color = th.inkSoft, fontSize = 13.sp)
-            NexusField(Prefs.imageUrl, tr("Es. http://100.x.y.z:11434")) { Prefs.imageUrl = it.trim(); Prefs.save() }
+            ImagesSection()
             Text(tr("Aggiornamenti"), color = th.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Text(tr("Versione installata: ") + dev.nexus.assistant.core.Updater.current(ctx) +
                 (dev.nexus.assistant.core.Updater.status.let { if (it.isBlank()) "" else " · $it" }), color = th.inkSoft, fontSize = 13.sp)

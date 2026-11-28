@@ -68,10 +68,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             req = json.loads(self._body() or b"{}")
             w, h = SIZES.get(req.get("size", "1024x1024"), (1024, 1024))
-            path = imagegen.generate(req.get("prompt", ""), w, h)
+            path = imagegen.generate(req.get("prompt", ""), w, h, cfg=Handler.cfg)
             if Handler.on_image:
                 Handler.on_image(req.get("prompt", ""), str(path))
-            b64 = base64.b64encode(path.read_bytes()).decode()
+            b64 = base64.b64encode(path.read_bytes()).decode()      # PNG, JPEG o WebP: le app li aprono tutti
             self._send(200, {"created": int(time.time()), "data": [{"b64_json": b64}]})
         except Exception as e:
             self._send(500, {"error": {"message": str(e)[:300]}})

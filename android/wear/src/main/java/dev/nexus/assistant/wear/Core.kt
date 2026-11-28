@@ -43,6 +43,7 @@ object Core {
     var level by mutableStateOf(0f)
     var happy by mutableStateOf(false)
     var torch by mutableStateOf(false)
+    var image by mutableStateOf<android.graphics.Bitmap?>(null)      // immagine appena creata: copre lo schermo finché non la tocchi
     var confirmText by mutableStateOf("")
     val chat = mutableStateListOf<ChatLine>()
 
@@ -226,6 +227,7 @@ Usa i tool per agire DAVVERO invece di spiegare come fare:
 - Meteo: weather. Timer, promemoria: set_timer. Sveglie: set_alarm. App dell'orologio: open_app.
 - Siti e cose da leggere con calma: open_on_phone. Strade: navigate.
 - Orologio: battery, heart_rate, set_volume, media, torch. Modalità: set_mode.
+- Immagini: generate_image con un prompt dettagliato IN INGLESE (soggetto, stile, luce, inquadratura).
 Non dire mai di aver fatto qualcosa se non hai chiamato il tool. Non inventare dati: se non li trovi dillo.
 NON chiudere con domande di cortesia.${if (Prefs.personality.isNotBlank()) "\nPERSONALITÀ scelta dall'utente (segui questo stile, ma resta utile, onesto, breve e usa sempre i tool quando servono):\n" + Prefs.personality.take(1200) + "\n" else " "}Data e ora: $now.${if (L.speech != "it") "\nIMPORTANT: always talk to the user in ${L.name}, never in Italian." else ""}"""
     }
@@ -273,7 +275,7 @@ NON chiudere con domande di cortesia.${if (Prefs.personality.isNotBlank()) "\nPE
         var p = Prefs.active() ?: return tr("Prima mi serve un cervello: aprimi sul telefono oppure vai nelle impostazioni.")
         lastTurn = System.currentTimeMillis()
         val tools = Tools(app, onStep = { s -> scope.launch { state = "acting"; detail = s } }, confirm = { q -> confirm(q) },
-            onTorch = { on -> torch = on })
+            onTorch = { on -> torch = on }, onImage = { b -> image = b })
         val msgs = mutableListOf(Msg("system", systemPrompt())).apply { addAll(history); add(Msg("user", text)) }
         val seen = HashMap<String, Int>()
         var reply = ""

@@ -65,7 +65,12 @@ object Prefs {
     var agentName by mutableStateOf("Nexus")      // come si chiama l'agente (e come lo chiami)
     var personality by mutableStateOf("")         // come parla (testo libero)
     var wakeAlways by mutableStateOf(false)       // ascolto sempre attivo: tr("Ehi <nome>") anche a schermo spento
-    var imageUrl by mutableStateOf("")          // server immagini (NEXUS sul PC), es. http://100.x.y.z:11434
+    var imageUrl by mutableStateOf("")          // immagini, "Altro provider": indirizzo (es. http://100.x.y.z:11434)
+    var imgMode by mutableStateOf("auto")       // auto | brain (un cervello) | custom (provider, indirizzo e modello a scelta)
+    var imgBrain by mutableStateOf("")          // id del cervello per le immagini
+    var imgService by mutableStateOf("nexus")   // servizio scelto in "Altro provider" (vedi ImageApi.SERVICES)
+    var imgKey by mutableStateOf("")
+    var imgModel by mutableStateOf("")          // vuoto = quello consigliato
 
     // aspetto (stessi nomi del PC)
     var theme by mutableStateOf("grafite")
@@ -106,6 +111,12 @@ object Prefs {
         personality = sp.getString("personality", "") ?: ""
         wakeAlways = sp.getBoolean("wakeAlways", false)
         imageUrl = sp.getString("imageUrl", "") ?: ""
+        // chi aveva già un server immagini lo ritrova come "Altro provider → NEXUS sul PC"
+        imgMode = sp.getString("imgMode", null) ?: if (imageUrl.isNotBlank()) "custom" else "auto"
+        imgBrain = sp.getString("imgBrain", "") ?: ""
+        imgService = sp.getString("imgService", "nexus") ?: "nexus"
+        imgKey = sp.getString("imgKey", "") ?: ""
+        imgModel = sp.getString("imgModel", "") ?: ""
         theme = sp.getString("theme", theme)!!
         led = sp.getInt("led", led); accent = sp.getInt("accent", 0)
         shellCustom = sp.getInt("shellCustom", 0); bgCustom = sp.getInt("bgCustom", 0)
@@ -125,7 +136,8 @@ object Prefs {
         val a = JSONArray(); providers.forEach { a.put(it.toJson()) }
         sp.edit()
             .putString("providers", a.toString()).putString("activeProvider", activeProvider)
-            .putString("userName", userName).putString("agentName", agentName).putString("personality", personality).putBoolean("wakeAlways", wakeAlways).putString("imageUrl", imageUrl).putString("theme", theme)
+            .putString("userName", userName).putString("agentName", agentName).putString("personality", personality).putBoolean("wakeAlways", wakeAlways).putString("imageUrl", imageUrl)
+            .putString("imgMode", imgMode).putString("imgBrain", imgBrain).putString("imgService", imgService).putString("imgKey", imgKey).putString("imgModel", imgModel).putString("theme", theme)
             .putInt("led", led).putInt("accent", accent).putInt("shellCustom", shellCustom).putInt("bgCustom", bgCustom)
             .putString("eyeStyle", eyeStyle).putString("mouthStyle", mouthStyle).putString("dotShape", dotShape)
             .putString("helmetShape", helmetShape).putString("antenna", antenna).putBoolean("ears", ears)

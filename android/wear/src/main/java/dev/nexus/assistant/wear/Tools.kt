@@ -31,7 +31,7 @@ data class ToolResult(val text: String)
 
 /** Le azioni che il cervello può fare dall'orologio: internet, timer, sveglie, app, salute, musica, telefono. */
 class Tools(private val ctx: Context, private val onStep: (String) -> Unit, private val confirm: suspend (String) -> Boolean,
-            private val onTorch: (Boolean) -> Unit) {
+            private val onTorch: (Boolean) -> Unit, private val onImage: (android.graphics.Bitmap) -> Unit = {}) {
     private val http = OkHttpClient.Builder().proxySelector(Ts.selector).connectTimeout(12, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
     private val ua = "Mozilla/5.0 (Linux; Android 13; Wear OS) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36"
 
@@ -59,6 +59,9 @@ class Tools(private val ctx: Context, private val onStep: (String) -> Unit, priv
         fn("set_volume", "Volume dell'orologio in percentuale.", JSONObject().put("percent", n("0-100")), listOf("percent")),
         fn("media", "Controlla la musica in riproduzione (sull'orologio o sul telefono).", JSONObject().put("action", e("play-pausa", "avanti", "indietro")), listOf("action")),
         fn("torch", "Torcia: accende lo schermo bianco al massimo (o lo spegne).", JSONObject().put("on", b("accesa o spenta")), listOf("on")),
+        fn("generate_image", "Crea un'immagine da una descrizione e la mostra sull'orologio (la salva anche nella Galleria del telefono). " +
+            "Scrivi il prompt in inglese, dettagliato.", JSONObject().put("prompt", s("descrizione dettagliata in inglese"))
+            .put("shape", e("quadrata", "verticale", "orizzontale")), listOf("prompt")),
         fn("set_mode", "Automode ('auto': niente conferme) o modalità manuale ('manuale').", JSONObject().put("mode", e("auto", "manuale")), listOf("mode")),
     ))
 
@@ -133,6 +136,13 @@ class Tools(private val ctx: Context, private val onStep: (String) -> Unit, priv
             val code = when (a.getString("action")) { "avanti" -> KeyEvent.KEYCODE_MEDIA_NEXT; "indietro" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS; else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE }
             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
             onStep("Musica: ${a.getString("action")}"); "Fatto."
+        }
+        "generate_image" -> {
+            onStep("Creo l'immagine")
+            val (img, onPhone) = Images.generate(ctx, a.optString("prompt"), a.optString("shape", "quadrata"))
+            withContext(Dispatchers.Main) { onImage(img) }
+            if (onPhone) "Immagine creata: è sullo schermo dell'orologio e nella Galleria del telefono (cartella NEXUS)."
+            else "Immagine creata e mostrata sull'orologio."
         }
         "torch" -> { val on = a.optBoolean("on", true); withContext(Dispatchers.Main) { onTorch(on) }; if (on) "Torcia accesa: tocca lo schermo per spegnerla." else "Torcia spenta." }
         "set_mode" -> {

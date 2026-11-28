@@ -306,6 +306,32 @@ def main():
         assert ("Windows" if IS_WIN else "Linux") in sysmsg, sysmsg[:200]
         return f"risposta: {reply} ({len(calls)} chiamate, tool usato: system_info)"
 
+    @check("image_api")
+    def _():
+        # immagini da un servizio: finto server locale in stile OpenAI, poi la scelta "da un cervello"
+        import base64 as b64, http.server, threading
+        from nexus import imageapi, imagegen
+        png = b64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                body = json.dumps({"data": [{"b64_json": b64.b64encode(png).decode()}]}).encode()
+                self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            url = f"http://127.0.0.1:{srv.server_port}/v1"
+            assert imageapi.generate(url, "k", "flux", "a cat", 768, 1024) == png
+            assert imageapi.unsupported("https://api.anthropic.com/v1/")
+            assert imageapi.default_model("https://api.openai.com/v1") == "gpt-image-1"
+            fake = {"image_mode": "custom", "image_url": url, "image_key": "", "image_model": "x"}
+            assert imagegen.remote(fake)[0] == url
+        finally:
+            srv.shutdown()
+        return "OpenAI, chiave, modello e scelta del provider ok"
+
     @check("deps_check")
     def _():
         from nexus import deps

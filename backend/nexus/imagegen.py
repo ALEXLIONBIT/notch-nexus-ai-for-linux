@@ -87,8 +87,41 @@ def output_dir():
     return d
 
 
-def generate(prompt, width=1024, height=1024, steps=8, seed=None):
-    """Genera un'immagine e ritorna il percorso del PNG."""
+def remote(cfg):
+    """Dove chiedere le immagini se non le fa questo PC: (indirizzo, chiave, modello, nome) oppure None."""
+    if not cfg:
+        return None
+    mode = cfg.get("image_mode") or "local"
+    if mode == "brain":
+        p = cfg.get_provider(cfg.get("image_provider")) if hasattr(cfg, "get_provider") else None
+        if not p:
+            raise RuntimeError("il provider scelto per le immagini non c'è più: sceglilo in Personalizza → Immagini")
+        if p.get("kind") == "ollama":
+            raise RuntimeError(f"{p.get('name')} è un Ollama: le immagini le fa questo PC (scegli “Su questo PC”)")
+        return p.get("base_url", ""), p.get("api_key", ""), cfg.get("image_model") or "", p.get("name", "")
+    if mode == "custom":
+        return cfg.get("image_url") or "", cfg.get("image_key") or "", cfg.get("image_model") or "", cfg.get("image_url") or ""
+    return None
+
+
+def describe(cfg):
+    """Testo breve per il modello: chi crea le immagini (e quanto ci mette, più o meno)."""
+    try:
+        r = remote(cfg)
+    except RuntimeError:
+        r = None
+    if not r:
+        return "Z-Image-Turbo sul PC (circa un minuto)"
+    from . import imageapi
+    return f"{r[2] or imageapi.default_model(r[0])} via {r[3]} (qualche secondo)"
+
+
+def generate(prompt, width=1024, height=1024, steps=8, seed=None, cfg=None):
+    """Genera un'immagine e ritorna il percorso del file. Con cfg segue la scelta di Personalizza → Immagini."""
+    r = remote(cfg)
+    if r:
+        from . import imageapi
+        return imageapi.save(imageapi.generate(r[0], r[1], r[2], prompt, width, height), output_dir())
     if not available():
         raise RuntimeError("modello di immagini non installato" + ("" if IS_WIN else ": lancia scripts/install.sh"))
     width, height = (max(256, min(1280, int(v) // 16 * 16)) for v in (width, height))

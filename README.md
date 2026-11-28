@@ -31,6 +31,10 @@ Con un clic diventa un **casco robot a schermo intero** con il volto a LED, comp
   GNOME Network Displays (Flatpak `org.gnome.NetworkDisplays`)
 - **Immagini**: "fammi un'immagine di…" → **Z-Image-Turbo** in locale (stable-diffusion.cpp, circa 40-60 s su
   RTX 3060 6 GB). Un "vigile della GPU" scarica il cervello prima di disegnare, così non si superano i 6 GB
+  Oppure, da Personalizza → *Immagini*: uno dei cervelli già messi (OpenAI, Gemini, OpenRouter…) con il modello che vuoi,
+  o un altro provider con indirizzo, chiave e modello (OpenAI, Google Nano Banana, OpenRouter, xAI, Together FLUX,
+  qualsiasi server compatibile OpenAI). Lo stesso su telefono (Configura → Immagini) e orologio: l'orologio chiede
+  l'immagine al telefono, che la salva in Galleria, e la mostra sullo schermo
 - **Aggiornamenti**: Personalizza → Aggiornamenti → "Aggiorna ora" (git pull + riavvio). Anche l'app Android
   si aggiorna da sola dalle release
 - **Modelli quantizzati**: Personalizza → Modelli → *Quantizzazioni* mostra tutte le versioni (q4_K_M, q8_0, bf16…) di

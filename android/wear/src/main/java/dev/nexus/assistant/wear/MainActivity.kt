@@ -178,6 +178,12 @@ private fun App() {
             }
             if (Core.confirmText.isNotEmpty()) ConfirmOverlay()
             if (Core.torch) Box(Modifier.fillMaxSize().background(Color.White).clickable { Core.torch = false })
+            Core.image?.let { img ->
+                Box(Modifier.fillMaxSize().background(Color.Black).clickable { Core.image = null }, contentAlignment = Alignment.Center) {
+                    androidx.compose.foundation.Image(img.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize(),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                }
+            }
         }
     }
 }

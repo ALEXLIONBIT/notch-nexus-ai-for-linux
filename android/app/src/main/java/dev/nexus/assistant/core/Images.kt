@@ -2,55 +2,94 @@ package dev.nexus.assistant.core
 
 import android.content.ContentValues
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Environment
 import android.provider.MediaStore
-import android.util.Base64
+import dev.nexus.llama.ImageApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/** Immagini: le chiede al server di NEXUS sul PC (Z-Image-Turbo) o a un'API compatibile OpenAI. */
+/**
+ * Immagini: le crea il servizio scelto in Configura → Immagini.
+ *  - Automatico: il PC con NEXUS (Z-Image-Turbo) se c'è un cervello Ollama sul PC, altrimenti un cervello online che le sa fare
+ *  - Da un cervello: uno dei cervelli già messi (indirizzo e chiave sono i suoi), con il modello che vuoi
+ *  - Altro provider: servizio, indirizzo, chiave e modello a scelta
+ */
 object Images {
     private val http = OkHttpClient.Builder().proxySelector(Ts.selector).connectTimeout(15, TimeUnit.SECONDS).readTimeout(420, TimeUnit.SECONDS).build()
 
+    data class Target(val url: String, val key: String, val model: String, val who: String)
+
+    private fun fromBrain(p: Provider, model: String): Target = when {
+        p.kind == "device" -> error(tr("I modelli che girano sul telefono non sanno fare immagini: scegli un altro provider per le immagini"))
+        p.kind == "ollama" && LocalOllama.isLocal(p) -> error(tr("L'Ollama del telefono non sa fare immagini: scegli un altro provider per le immagini"))
+        p.kind == "ollama" -> Target(p.baseUrl, p.apiKey, model.ifBlank { "z-image-turbo" }, p.name)    // il PC con NEXUS
+        else -> Target(p.baseUrl, p.apiKey, model, p.name)
+    }
+
+    /** Chi crea le immagini adesso. */
+    fun target(): Target = when (Prefs.imgMode) {
+        "brain" -> fromBrain(Prefs.providers.firstOrNull { it.id == Prefs.imgBrain }
+            ?: error(tr("Il cervello scelto per le immagini non c'è più: sceglilo in Configura → Immagini")), Prefs.imgModel)
+        "custom" -> Target(Prefs.imageUrl, Prefs.imgKey, Prefs.imgModel, Prefs.imageUrl.removePrefix("https://").removePrefix("http://").substringBefore('/'))
+        else -> {
+            val pc = Prefs.providers.firstOrNull { it.kind == "ollama" && !it.baseUrl.trimEnd('/').endsWith("/v1") && !LocalOllama.isLocal(it) }
+            val online = (listOfNotNull(Prefs.active()) + Prefs.providers)
+                .firstOrNull { it.kind == "openai" && it.baseUrl.isNotBlank() && ImageApi.unsupported(it.baseUrl) == null }
+            when {
+                pc != null -> fromBrain(pc, "")
+                online != null -> fromBrain(online, "")
+                else -> error(tr("Nessuno sa fare immagini: scegli chi le crea in Configura → Immagini"))
+            }
+        }
+    }
+
+    /** Descrizione breve per le impostazioni: "gpt-image-1 · OpenAI". */
+    fun describe(): String = runCatching { target() }.fold(
+        { t -> "${t.model.ifBlank { ImageApi.defaultModel(t.url) }} · ${t.who}" },
+        { e -> e.message ?: "" })
+
+    private fun dims(shape: String) = when (shape) { "verticale" -> 768 to 1024; "orizzontale" -> 1024 to 768; else -> 1024 to 1024 }
+
+    /** Crea l'immagine e ritorna i byte (senza salvarla). */
+    suspend fun bytes(prompt: String, shape: String): ByteArray = withContext(Dispatchers.IO) {
+        val t = target()
+        val (w, h) = dims(shape)
+        ImageApi.generate(http, t.url, t.key, t.model, prompt, w, h)
+    }
+
+    /** Crea l'immagine, la salva nell'app e nella Galleria (Pictures/NEXUS) e ritorna il percorso. */
     suspend fun generate(ctx: Context, prompt: String, shape: String): String = withContext(Dispatchers.IO) {
-        val size = when (shape) { "verticale" -> "768x1024"; "orizzontale" -> "1024x768"; else -> "1024x1024" }
-        var base = Prefs.imageUrl.trim().trimEnd('/').ifBlank {
-            // se non è impostato, usa il PC con NEXUS (un cervello Ollama via Tailscale/rete)
-            Prefs.providers.firstOrNull { it.kind == "ollama" && !it.baseUrl.trimEnd('/').endsWith("/v1") && !it.baseUrl.contains("127.0.0.1") }
-                ?.baseUrl?.trimEnd('/') ?: ""
-        }
-        var key = ""
-        var model = "z-image-turbo"
-        if (base.isBlank()) {                      // niente server NEXUS: prova con il provider OpenAI
-            val p = Prefs.active()?.takeIf { it.preset == "openai" } ?: error("Imposta il server immagini in NEXUS → Configura")
-            base = p.baseUrl.trimEnd('/'); key = p.apiKey; model = "gpt-image-1"
-        }
-        val url = if (base.endsWith("/v1")) "$base/images/generations" else "$base/v1/images/generations"
-        val body = JSONObject().put("prompt", prompt).put("size", size).put("n", 1).put("model", model)
-            .put("response_format", "b64_json").toString().toRequestBody("application/json".toMediaType())
-        val req = Request.Builder().url(url).post(body)
-        if (key.isNotBlank()) req.header("Authorization", "Bearer $key")
-        val json = http.newCall(req.build()).execute().use { r ->
-            val t = r.body?.string().orEmpty(); if (!r.isSuccessful) error("server immagini: HTTP ${r.code} ${t.take(150)}"); JSONObject(t)
-        }
-        val bytes = Base64.decode(json.getJSONArray("data").getJSONObject(0).getString("b64_json"), Base64.DEFAULT)
-        val name = "nexus-${System.currentTimeMillis()}.png"
-        val local = File(ctx.filesDir, "images/$name").apply { parentFile?.mkdirs(); writeBytes(bytes) }
-        // copia nella Galleria: Pictures/NEXUS
+        save(ctx, bytes(prompt, shape))
+    }
+
+    fun save(ctx: Context, data: ByteArray): String {
+        val mime = ImageApi.mime(data)
+        val name = "nexus-${System.currentTimeMillis()}." + mime.substringAfter('/').replace("jpeg", "jpg")
+        val local = File(ctx.filesDir, "images/$name").apply { parentFile?.mkdirs(); writeBytes(data) }
         val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, name); put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.DISPLAY_NAME, name); put(MediaStore.Images.Media.MIME_TYPE, mime)
             put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/NEXUS")
         }
         ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)?.let { uri ->
-            ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+            ctx.contentResolver.openOutputStream(uri)?.use { it.write(data) }
         }
-        local.absolutePath
+        return local.absolutePath
     }
+
+    /** Versione piccola (JPEG) da mandare all'orologio: i messaggi verso l'orologio devono restare leggeri. */
+    fun thumb(data: ByteArray, side: Int = 384): ByteArray {
+        val b = BitmapFactory.decodeByteArray(data, 0, data.size) ?: error("immagine non leggibile")
+        val k = side.toFloat() / maxOf(b.width, b.height)
+        val s = if (k < 1f) Bitmap.createScaledBitmap(b, (b.width * k).toInt(), (b.height * k).toInt(), true) else b
+        return ByteArrayOutputStream().also { s.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+    }
+
+    /** "Trova modelli": quelli del servizio che sembrano fare immagini. */
+    suspend fun models(url: String, key: String): List<String> = withContext(Dispatchers.IO) { ImageApi.models(http, url, key) }
 }

@@ -669,6 +669,103 @@ Rectangle {
             }
 
             // ---------- trascrizione ----------
+            // ---------- immagini ----------
+            Section { text: tr.t("Immagini") }
+            Text {
+                Layout.preferredWidth: col.width; wrapMode: Text.Wrap
+                text: tr.t("Chi crea le immagini quando chiedi “fammi un'immagine di…”. Vale anche per il telefono e l'orologio che usano questo PC.")
+                color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 12 }
+            }
+            Chips {
+                options: ["local", "brain", "custom"]
+                labels: [tr.t("Su questo PC (Z-Image)"), tr.t("Da un cervello"), tr.t("Altro provider")]
+                current: panel.cfg.image_mode || "local"
+                onPicked: v => { panel.s.imageModels = []; panel.s.imageModelsMsg = ""; panel.sendCfg("image_mode", v) }
+            }
+            Text {
+                visible: (panel.cfg.image_mode || "local") === "local"
+                Layout.preferredWidth: col.width; wrapMode: Text.Wrap
+                text: tr.t("Z-Image-Turbo gira sulla scheda video del PC: gratis e privato, circa un minuto per immagine.")
+                color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 12 }
+            }
+            Chips {
+                visible: panel.cfg.image_mode === "brain"
+                options: (panel.cfg.providers || []).filter(p => p.kind !== "ollama").map(p => p.id)
+                labels: (panel.cfg.providers || []).filter(p => p.kind !== "ollama").map(p => p.name)
+                current: panel.cfg.image_provider || ""
+                onPicked: v => { panel.s.imageModels = []; panel.s.send("config", { config: { image_provider: v, image_model: "" } }) }
+            }
+            Text {
+                visible: panel.cfg.image_mode === "brain" && !(panel.cfg.providers || []).some(p => p.kind !== "ollama")
+                Layout.preferredWidth: col.width; wrapMode: Text.Wrap
+                text: tr.t("Nessun cervello online: aggiungine uno in Cervello (es. OpenAI, Google Gemini, OpenRouter) oppure scegli “Altro provider”.")
+                color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 12 }
+            }
+            Chips {
+                visible: panel.cfg.image_mode === "custom"
+                readonly property var svc: ({
+                    openai: ["https://api.openai.com/v1", "gpt-image-1"],
+                    gemini: ["https://generativelanguage.googleapis.com/v1beta", "gemini-2.5-flash-image"],
+                    openrouter: ["https://openrouter.ai/api/v1", "google/gemini-2.5-flash-image"],
+                    xai: ["https://api.x.ai/v1", "grok-imagine-image-2.0"],
+                    together: ["https://api.together.xyz/v1", "black-forest-labs/FLUX.1-schnell"],
+                    custom: ["", ""] })
+                options: ["openai", "gemini", "openrouter", "xai", "together", "custom"]
+                labels: ["OpenAI", tr.t("Google (Nano Banana)"), "OpenRouter", tr.t("xAI (Grok)"), tr.t("Together (FLUX)"), tr.t("Altro server")]
+                current: panel.cfg.image_service || "openai"
+                onPicked: v => { panel.s.imageModels = []
+                    panel.s.send("config", { config: { image_service: v, image_url: svc[v][0], image_model: svc[v][1] } }) }
+            }
+            TextField {
+                visible: panel.cfg.image_mode === "custom"
+                Layout.preferredWidth: col.width; text: panel.cfg.image_url || ""
+                placeholderText: tr.t("Indirizzo (es. http://192.168.1.10:7860/v1)")
+                color: panel.s.ink; placeholderTextColor: panel.s.inkSoft
+                font { family: panel.s.sansFamily; pixelSize: 13 }
+                leftPadding: 14
+                background: Rectangle { implicitHeight: 38; radius: 19; color: panel.chip }
+                onEditingFinished: if (text !== (panel.cfg.image_url || "")) panel.sendCfg("image_url", text.trim())
+            }
+            TextField {
+                visible: panel.cfg.image_mode === "custom"
+                Layout.preferredWidth: col.width; echoMode: TextInput.Password
+                placeholderText: panel.cfg.image_key_hint ? tr.t("Chiave API salvata ({}): scrivi per cambiarla").replace("{}", panel.cfg.image_key_hint)
+                                                         : tr.t("Chiave API (se il servizio la chiede)")
+                color: panel.s.ink; placeholderTextColor: panel.s.inkSoft
+                font { family: panel.s.sansFamily; pixelSize: 13 }
+                leftPadding: 14
+                background: Rectangle { implicitHeight: 38; radius: 19; color: panel.chip }
+                onEditingFinished: if (text.trim()) { panel.sendCfg("image_key", text.trim()); text = "" }
+            }
+            RowLayout {
+                visible: panel.cfg.image_mode === "brain" || panel.cfg.image_mode === "custom"
+                Layout.preferredWidth: col.width; spacing: 8
+                TextField {
+                    id: imageModel
+                    Layout.fillWidth: true; text: panel.cfg.image_model || ""
+                    placeholderText: tr.t("Modello (vuoto = quello consigliato)")
+                    color: panel.s.ink; placeholderTextColor: panel.s.inkSoft
+                    font { family: panel.s.sansFamily; pixelSize: 13 }
+                    leftPadding: 14
+                    background: Rectangle { implicitHeight: 38; radius: 19; color: panel.chip }
+                    onEditingFinished: if (text !== (panel.cfg.image_model || "")) panel.sendCfg("image_model", text.trim())
+                }
+                IconButton { text: tr.t("Trova modelli"); size: 36; tint: panel.s.ink; fill: panel.chip
+                    onClicked: { panel.s.imageModelsMsg = tr.t("Cerco…")
+                        panel.s.send("image_models", panel.cfg.image_mode === "brain" ? { id: panel.cfg.image_provider } : { url: panel.cfg.image_url }) } }
+            }
+            Chips {
+                visible: (panel.cfg.image_mode === "brain" || panel.cfg.image_mode === "custom") && panel.s.imageModels.length > 0
+                options: panel.s.imageModels.slice(0, 24)
+                current: panel.cfg.image_model || ""
+                onPicked: v => panel.sendCfg("image_model", v)
+            }
+            Text {
+                visible: panel.s.imageModelsMsg !== "" && (panel.cfg.image_mode === "brain" || panel.cfg.image_mode === "custom")
+                Layout.preferredWidth: col.width; wrapMode: Text.Wrap; text: panel.s.imageModelsMsg
+                color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 12 }
+            }
+
             Section { text: tr.t("Trascrizione") }
             Chips {
                 options: ["large", "turbo", "small", "remote"]

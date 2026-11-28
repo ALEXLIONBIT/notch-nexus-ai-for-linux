@@ -15,8 +15,8 @@ android {
         applicationId = "dev.nexus.assistant"
         minSdk = 30            // Wear OS 3 e successivi (Galaxy Watch 4+, Pixel Watch, …)
         targetSdk = 34
-        versionCode = 100011
-        versionName = "0.5.0"
+        versionCode = 100012
+        versionName = "0.6.0"
     }
     // firma delle release: ~/.android/nexus-release.keystore (fuori dal repo). Stessa chiave per telefono e orologio,
     // altrimenti gli aggiornamenti non si installano e l'orologio non riceve le impostazioni dal telefono.

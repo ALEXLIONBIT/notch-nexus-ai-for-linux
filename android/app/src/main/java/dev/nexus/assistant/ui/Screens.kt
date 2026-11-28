@@ -652,3 +652,71 @@ private fun QuantList(repo: String) {
     }
     if (list != null && list.isEmpty()) Text(tr("Nessuna quantizzazione trovata"), color = th.inkSoft, fontSize = 12.sp)
 }
+
+
+/**
+ * Immagini: chi le crea. Si tocca “Cambia” e si sceglie: Automatico, uno dei cervelli già messi (con il modello che vuoi),
+ * oppure un altro provider con indirizzo, chiave e modello.
+ */
+@Composable
+fun ImagesSection() {
+    val th = Look.theme
+    val scope = rememberCoroutineScope()
+    val IA = dev.nexus.llama.ImageApi
+    val I = dev.nexus.assistant.core.Images
+    var open by remember { mutableStateOf(false) }
+    var found by remember { mutableStateOf(listOf<String>()) }
+    var msg by remember { mutableStateOf("") }
+    fun save() { Prefs.save(); dev.nexus.assistant.core.WatchSync.schedule(ctxApp()) }
+    Text(tr("Immagini"), color = th.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(when (Prefs.imgMode) { "brain" -> tr("Da un cervello"); "custom" -> tr("Altro provider"); else -> tr("Automatico") },
+                color = th.ink, fontWeight = FontWeight.SemiBold)
+            Text(I.describe(), color = th.inkSoft, fontSize = 12.sp, maxLines = 2)
+        }
+        SoftButton(if (open) tr("Chiudi") else tr("Cambia")) { open = !open }
+    }
+    if (!open) return
+    Chips(listOf("auto", "brain", "custom"), listOf(tr("Automatico"), tr("Da un cervello"), tr("Altro provider")), Prefs.imgMode) {
+        Prefs.imgMode = it; found = emptyList(); msg = ""; save()
+    }
+    when (Prefs.imgMode) {
+        "auto" -> Text(tr("Usa il PC con NEXUS (Z-Image-Turbo) se hai un cervello Ollama sul PC, altrimenti un cervello online che sa fare immagini."),
+            color = th.inkSoft, fontSize = 12.sp)
+        "brain" -> {
+            val list = Prefs.providers.filter { it.kind != "device" && !dev.nexus.assistant.core.LocalOllama.isLocal(it) }
+            if (list.isEmpty()) Text(tr("Nessun cervello adatto: aggiungine uno in Cervello oppure scegli “Altro provider”."), color = th.inkSoft, fontSize = 12.sp)
+            else Chips(list.map { it.id }, list.map { it.name }, Prefs.imgBrain) { Prefs.imgBrain = it; Prefs.imgModel = ""; found = emptyList(); save() }
+            Prefs.providers.firstOrNull { it.id == Prefs.imgBrain }?.let { p ->
+                Text(p.baseUrl.removePrefix("https://").removePrefix("http://") + (IA.unsupported(p.baseUrl)?.let { " · $it" } ?: ""),
+                    color = th.inkSoft, fontSize = 12.sp)
+            }
+        }
+        "custom" -> {
+            Chips(IA.SERVICES.map { it.key }, IA.SERVICES.map { tr(it.label) }, Prefs.imgService) { k ->
+                val sv = IA.SERVICES.first { it.key == k }
+                Prefs.imgService = k; Prefs.imageUrl = sv.url; Prefs.imgModel = sv.model; found = emptyList(); save()
+            }
+            NexusField(Prefs.imageUrl, tr("Indirizzo (es. http://100.x.y.z:11434)")) { Prefs.imageUrl = it.trim(); save() }
+            NexusField(Prefs.imgKey, tr("Chiave API (se il servizio la chiede)"), password = true) { Prefs.imgKey = it.trim(); save() }
+        }
+    }
+    if (Prefs.imgMode != "auto") {
+        NexusField(Prefs.imgModel, tr("Modello (vuoto = quello consigliato)")) { Prefs.imgModel = it.trim(); save() }
+        SoftButton(tr("Trova modelli"), Modifier.fillMaxWidth()) {
+            val (url, key) = if (Prefs.imgMode == "brain") Prefs.providers.firstOrNull { it.id == Prefs.imgBrain }.let { (it?.baseUrl ?: "") to (it?.apiKey ?: "") }
+                else Prefs.imageUrl to Prefs.imgKey
+            msg = tr("Cerco…")
+            scope.launch {
+                runCatching { I.models(url, key) }
+                    .onSuccess { found = it; msg = if (it.isEmpty()) tr("Nessun modello di immagini trovato: scrivi il nome a mano") else "" }
+                    .onFailure { found = emptyList(); msg = tr("Errore: {}", it.message) }
+            }
+        }
+        if (found.isNotEmpty()) Chips(found.take(24), current = Prefs.imgModel) { Prefs.imgModel = it; save() }
+    }
+    if (msg.isNotBlank()) Text(msg, color = if (msg.startsWith(tr("Errore"))) Color(0xFFFF5A6E) else th.inkSoft, fontSize = 12.sp)
+}
+
+private fun ctxApp(): android.content.Context = dev.nexus.assistant.core.Llm.appContext
