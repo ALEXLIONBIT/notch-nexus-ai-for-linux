@@ -212,7 +212,7 @@ class Nexus:
             threading.Thread(target=self.setup_choice, args=(msg.get("choice"),), daemon=True).start()
         elif t in ("chats_list", "chat_open", "chat_new", "chat_delete", "chat_rename"):
             self.chat_command(t, msg)
-        elif t in ("models_installed", "models_search", "model_pull", "model_delete", "model_use"):
+        elif t in ("models_installed", "models_search", "model_pull", "model_delete", "model_use", "model_tags"):
             threading.Thread(target=self.models_command, args=(t, msg), daemon=True).start()
         elif t in ("provider_save", "provider_delete", "provider_models", "provider_test"):
             threading.Thread(target=self.provider_command, args=(t, msg), daemon=True).start()
@@ -663,10 +663,18 @@ class Nexus:
         try:
             if p is None:
                 raise RuntimeError("aggiungi prima un cervello Ollama (questo PC o un PC in rete)")
+            if t == "model_tags":                     # tutte le quantizzazioni di un modello (ollama.com o Hugging Face)
+                from .winsetup import vram_mb
+                v = vram_mb()
+                items = models.hf_files(name) if msg.get("hf") else models.tags(name)
+                for i in items:
+                    i["fit"] = models.fits(i["gb"], v)
+                self.bus.emit("model_tags", name=name, items=items)
+                return
             if t == "models_search":
                 from .winsetup import vram_mb
                 v = vram_mb()
-                rs = models.search(msg.get("query", ""))
+                rs = models.hf_search(msg.get("query", "")) if msg.get("source") == "hf" else models.search(msg.get("query", ""))
                 for r in rs:
                     for s in r["sizes"]:
                         s["fit"] = models.fits(s["gb"], v)
@@ -691,6 +699,9 @@ class Nexus:
             self.bus.emit("models", target=p.get("name", ""), url=p.get("base_url", ""),
                           current=p.get("model", ""), installed=models.installed(p), error="")
         except Exception as e:
+            if t == "model_tags":
+                self.bus.emit("model_tags", name=name, items=[], error=str(e)[:200])
+                return
             if t == "model_pull":
                 err = str(e)[:200]
                 if "requires ollama version" in err or "newer version of ollama" in err.lower():

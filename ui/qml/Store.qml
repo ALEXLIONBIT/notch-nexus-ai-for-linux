@@ -23,6 +23,8 @@ Item {
     // Personalizza → Modelli (Ollama del cervello attivo)
     property var models: ({ target: "", url: "", current: "", installed: [], error: "" })
     property var modelResults: []
+    property string modelSource: "ollama"     // dove cercare: ollama.com o Hugging Face (GGUF)
+    property var modelTags: ({})              // nome → {items, error, loading}: le quantizzazioni di un modello
     // chat salvate
     property bool chatOpen: false
     property string chatId: ""
@@ -255,6 +257,12 @@ Item {
             case "models": store.models = d; break
             case "models_search": store.modelResults = d.results; store.vramGb = d.vram_gb; store.modelSearching = false; break
             case "model_progress": store.modelProgress = d; break
+            case "model_tags": {
+                const m = Object.assign({}, store.modelTags)
+                m[d.name] = { items: d.items || [], error: d.error || "", loading: false }
+                store.modelTags = m
+                break
+            }
             case "provider_models": store.providerModels = d.models; store.providerMsg = d.models.length + tr.t(" modelli trovati"); store.providerOk = true; break
             case "provider_result": store.providerMsg = d.text; store.providerOk = d.ok; break
             case "session":

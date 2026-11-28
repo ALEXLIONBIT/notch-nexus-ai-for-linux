@@ -33,6 +33,8 @@ Con un clic diventa un **casco robot a schermo intero** con il volto a LED, comp
   RTX 3060 6 GB). Un "vigile della GPU" scarica il cervello prima di disegnare, così non si superano i 6 GB
 - **Aggiornamenti**: Personalizza → Aggiornamenti → "Aggiorna ora" (git pull + riavvio). Anche l'app Android
   si aggiorna da sola dalle release
+- **Modelli quantizzati**: Personalizza → Modelli → *Quantizzazioni* mostra tutte le versioni (q4_K_M, q8_0, bf16…) di
+  ollama.com, oppure i GGUF di Hugging Face (`hf.co/repo:QUANT`); anche sul telefono e sull'orologio per i modelli sul dispositivo
 - **Lingua del sistema**: PC, telefono e orologio parlano, ascoltano e rispondono nella lingua del sistema operativo
   (it, en, es, fr, de, pt, con la voce adatta); le scritte sono in italiano o in inglese (dizionario in `ui/qml/i18n/en.json`,
   lo stesso per PC, telefono e orologio). Per forzarla: `"language": "en"` in config.json

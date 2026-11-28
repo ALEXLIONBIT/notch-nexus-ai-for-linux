@@ -76,6 +76,71 @@ def search(q, limit=12):
     return out
 
 
+# ---------------------------------------------------------------- quantizzazioni
+QUANT = re.compile(r"(?i)((?:ud-)?(?:i?q\d(?:_[a-z0-9]+)*|bf16|fp16|f16|f32|mxfp\d\w*|nvfp\d\w*))$")
+SIZE = re.compile(r"(?i)^(e?\d+(?:\.\d+)?[bm](?:-a\d+(?:\.\d+)?b)?)")
+
+
+def tags(name):
+    """Tutte le versioni di un modello di ollama.com (taglie e quantizzazioni):
+    [{tag, size, quant, gb, ctx, input}] — es. 9b-q4_K_M, 9b-q8_0, 9b-bf16."""
+    url = "https://ollama.com/library/" + urllib.parse.quote(name) + "/tags"
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=20) as r:
+        page = r.read().decode("utf-8", "replace")
+    out, seen = [], set()
+    for m in re.finditer(r'<a href="/library/' + re.escape(name) + r':([^"]+)" class="md:hidden', page):
+        tag = html.unescape(m.group(1))
+        if tag in seen or tag == "latest" or "mlx" in tag:          # mlx = solo Mac
+            continue
+        seen.add(tag)
+        info = re.sub(r"<[^>]+>", " ", page[m.end():m.end() + 1200])
+        info = re.sub(r"\s+", " ", html.unescape(info))
+        gb = re.search(r"([\d.]+)\s*(GB|MB|TB)", info)
+        size_gb = None
+        if gb:
+            size_gb = float(gb.group(1)) * {"MB": 0.001, "GB": 1, "TB": 1000}[gb.group(2)]
+        ctx = re.search(r"(\d+K) context", info)
+        sz = SIZE.match(tag)
+        rest = tag[sz.end():].lstrip("-") if sz else tag
+        out.append({"tag": tag, "size": sz.group(1) if sz else "", "quant": rest or "standard",
+                    "gb": round(size_gb, 1) if size_gb else None, "ctx": ctx.group(1) if ctx else "",
+                    "input": "image" if "Image" in info else "text"})
+    return out
+
+
+def hf_search(q, limit=12):
+    """Repository GGUF su Hugging Face: [{name, desc, downloads, caps, sizes:[], hf:True}]."""
+    url = ("https://huggingface.co/api/models?filter=gguf&sort=downloads&limit=" + str(limit) +
+           "&search=" + urllib.parse.quote(q or ""))
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=20) as r:
+        data = json.loads(r.read())
+    return [{"name": m["id"], "desc": f"Hugging Face · {m.get('downloads', 0):,} download".replace(",", "."),
+             "caps": [], "downloads": m.get("downloads", 0), "sizes": [], "hf": True} for m in data]
+
+
+def hf_files(repo):
+    """Le quantizzazioni GGUF di un repo Hugging Face: [{tag, quant, gb, file}], tag = hf.co/repo:QUANT
+    (Ollama le scarica direttamente). I file divisi in più pezzi e i proiettori (mmproj) sono esclusi."""
+    url = "https://huggingface.co/api/models/" + repo + "/tree/main?recursive=true"
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=20) as r:
+        files = json.loads(r.read())
+    out, seen = [], set()
+    for f in files:
+        path = f.get("path", "")
+        base = path.rsplit("/", 1)[-1]
+        if not base.endswith(".gguf") or base.lower().startswith("mmproj") or re.search(r"-\d{5}-of-\d{5}", base) \
+                or re.search(r"(?i)(^|/)(mtp|draft)[-/]|imatrix", path):     # pezzi accessori, non modelli da usare
+            continue
+        m = QUANT.search(base[:-5])
+        quant = m.group(1) if m else base[:-5]
+        if quant.upper() in seen:
+            continue
+        seen.add(quant.upper())
+        size = (f.get("lfs") or {}).get("size") or f.get("size") or 0
+        out.append({"tag": f"hf.co/{repo}:{quant}", "quant": quant, "size": "", "gb": round(size / 1e9, 1), "file": path})
+    return sorted(out, key=lambda x: x["gb"])
+
+
 def pull(p, name, progress):
     """Scarica un modello; progress(testo, percentuale) durante il download."""
     last = -1

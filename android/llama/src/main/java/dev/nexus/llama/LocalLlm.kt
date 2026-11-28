@@ -112,6 +112,25 @@ object LocalLlm {
         return out
     }
 
+    /** Tutte le quantizzazioni GGUF di un repo (IQ2…Q8, F16…), dalla più piccola alla più grande.
+     *  Esclusi i proiettori (mmproj) e i file divisi in più pezzi. */
+    fun quants(repo: String): List<HfFile> {
+        val tree = http.newCall(Request.Builder().url("https://huggingface.co/api/models/$repo/tree/main?recursive=true").build())
+            .execute().use { JSONArray(it.body!!.string()) }
+        return (0 until tree.length()).map { tree.getJSONObject(it) }
+            .filter { f -> f.optString("path").let { p -> p.endsWith(".gguf") && "mmproj" !in p.lowercase() && !Regex("-\\d{5}-of-\\d{5}").containsMatchIn(p) &&
+                !Regex("(?i)(^|/)(mtp|draft)[-/]|imatrix").containsMatchIn(p) } }
+            .map { f -> HfFile(repo, f.optString("path"), ((f.optJSONObject("lfs")?.optLong("size") ?: f.optLong("size")) / (1024 * 1024)).toInt(), 0) }
+            .distinctBy { quantOf(it.file).uppercase() }
+            .sortedBy { it.sizeMb }
+    }
+
+    /** Il nome della quantizzazione dal nome del file (es. "Qwen3.5-9B-UD-Q4_K_XL.gguf" → "UD-Q4_K_XL"). */
+    fun quantOf(file: String): String {
+        val base = file.substringAfterLast('/').removeSuffix(".gguf")
+        return Regex("(?i)((?:ud-)?(?:i?q\\d(?:_[a-z0-9]+)*|bf16|fp16|f16|f32))$").find(base)?.value ?: base
+    }
+
     private val PREF = listOf("q4_k_m", "q4_0", "q4_k_s", "iq4_xs", "q5_k_m", "q8_0")
 
     private fun pickFile(repo: String): Pair<String, Int>? {

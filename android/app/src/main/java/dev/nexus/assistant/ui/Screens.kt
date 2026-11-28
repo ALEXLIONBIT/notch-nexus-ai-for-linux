@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -492,6 +493,7 @@ private fun DeviceModelsSection() {
                 if (!DB.busy) scope.launch { DB.download(ctx, m.repo, m.file) }
             }
         }
+        QuantList(m.repo)
     }
     var q by remember { mutableStateOf("") }
     Label(tr("Cerca su Hugging Face"))
@@ -509,6 +511,7 @@ private fun DeviceModelsSection() {
                 if (!DB.busy) scope.launch { DB.download(ctx, r.repo, r.file) }
             }
         }
+        QuantList(r.repo)
     }
     if (DB.status.isNotBlank()) Text(DB.status, color = if (DB.status.startsWith(tr("Errore"))) Color(0xFFFF5A6E) else th.ink, fontSize = 13.sp)
     if (DB.pct >= 0) androidx.compose.material3.LinearProgressIndicator(progress = { DB.pct / 100f }, modifier = Modifier.fillMaxWidth(), color = Look.led)
@@ -612,4 +615,31 @@ private fun NameSection() {
     }
     if (msg.isNotBlank()) Text(msg, color = if (msg.startsWith(tr("Errore"))) Color(0xFFFF5A6E) else th.inkSoft, fontSize = 12.sp)
     if (W.lastHeard.isNotBlank()) Text(tr("Ultima volta ho sentito: “{}”", W.lastHeard), color = th.inkSoft, fontSize = 12.sp)
+}
+
+/** "▸ Quantizzazioni": tutte le versioni GGUF di un repo (più bit = più preciso ma più grande e lento). */
+@Composable
+private fun QuantList(repo: String) {
+    val th = Look.theme
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val DB = dev.nexus.assistant.core.DeviceBrain
+    val LL = dev.nexus.llama.LocalLlm
+    val list = DB.quants[repo]
+    Text((if (list != null) "▾ " else "▸ ") + tr("Quantizzazioni") + if (DB.quantsLoading == repo) " · " + tr("Cerco…") else "",
+        color = Look.led, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.clip(RoundedCornerShape(50)).clickable { scope.launch { DB.toggleQuants(repo) } }.padding(vertical = 4.dp, horizontal = 2.dp))
+    list?.forEach { f ->
+        val ok = LL.fits(ctx, f.sizeMb)
+        val name = f.file.substringAfterLast('/')
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("{} · {} MB", LL.quantOf(f.file), f.sizeMb) + if (!ok) tr(" · troppo grande") else "",
+                color = if (ok) th.ink else th.inkSoft, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            if (name in DB.installed) Text("✓", color = Look.led, fontWeight = FontWeight.Bold)
+            else if (ok) SoftButton(if (DB.busy) "…" else tr("Scarica")) {
+                if (!DB.busy) scope.launch { DB.download(ctx, f.repo, f.file) }
+            }
+        }
+    }
+    if (list != null && list.isEmpty()) Text(tr("Nessuna quantizzazione trovata"), color = th.inkSoft, fontSize = 12.sp)
 }

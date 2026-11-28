@@ -59,6 +59,7 @@ import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material.Button
 import androidx.wear.compose.material.ButtonDefaults
 import androidx.wear.compose.material.Chip
+import androidx.wear.compose.material.CompactChip
 import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.ListHeader
@@ -564,6 +565,18 @@ private fun DeviceModelsScreen() {
                     label = { Text(r.repo.substringAfter('/'), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     secondaryLabel = { Text(tr("{} MB", r.sizeMb) + if (!ok) tr(" · troppo grande") else "") },
                     enabled = ok, colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
+                // tutte le quantizzazioni del repo (più bit = più preciso ma più grande)
+                val qs = DeviceBrain.quants[r.repo]
+                CompactChip(onClick = { scope.launch { DeviceBrain.toggleQuants(r.repo) } },
+                    label = { Text((if (qs != null) "▾ " else "▸ ") + tr("Quantizzazioni") + if (DeviceBrain.quantsLoading == r.repo) "…" else "") },
+                    colors = ChipDefaults.secondaryChipColors())
+                qs?.forEach { f ->
+                    val fits = LL.fits(ctx, f.sizeMb)
+                    Chip(onClick = { if (fits && !DeviceBrain.busy) scope.launch { DeviceBrain.download(ctx, f.repo, f.file) } },
+                        label = { Text(LL.quantOf(f.file), maxLines = 1) },
+                        secondaryLabel = { Text(tr("{} MB", f.sizeMb) + if (!fits) tr(" · troppo grande") else "") },
+                        enabled = fits, colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
+                }
             }
         }
     }

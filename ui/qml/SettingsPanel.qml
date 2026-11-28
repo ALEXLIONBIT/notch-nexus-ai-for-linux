@@ -461,6 +461,16 @@ Rectangle {
                         onClicked: panel.s.send("model_delete", { name: modelData.name }) }
                 }
             }
+            Chips {
+                options: ["ollama", "hf"]
+                labels: [tr.t("ollama.com"), tr.t("Hugging Face (GGUF)")]
+                current: panel.s.modelSource
+                onPicked: v => {
+                    panel.s.modelSource = v; panel.s.modelResults = []
+                    if (modelQuery.text.trim()) { panel.s.modelSearching = true
+                        panel.s.send("models_search", { query: modelQuery.text.trim(), source: v }) }
+                }
+            }
             TextField {
                 id: modelQuery
                 Layout.preferredWidth: col.width
@@ -469,7 +479,7 @@ Rectangle {
                 font { family: panel.s.sansFamily; pixelSize: 13 }
                 leftPadding: 14
                 background: Rectangle { implicitHeight: 38; radius: 19; color: panel.chip }
-                onAccepted: { panel.s.modelSearching = true; panel.s.send("models_search", { query: text.trim() }) }
+                onAccepted: { panel.s.modelSearching = true; panel.s.send("models_search", { query: text.trim(), source: panel.s.modelSource }) }
             }
             Text {
                 visible: panel.s.modelSearching || (panel.s.modelProgress.text !== "" && !panel.s.modelProgress.done) || panel.s.modelProgress.error !== ""
@@ -493,6 +503,7 @@ Rectangle {
                     Text { text: modelData.desc; color: panel.s.inkSoft; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
                            Layout.preferredWidth: col.width; font { family: panel.s.sansFamily; pixelSize: 11 } }
                     Flow {
+                        visible: !modelData.hf
                         Layout.preferredWidth: col.width; spacing: 6
                         Repeater {
                             model: modelData.sizes.length ? modelData.sizes : [{ tag: "latest", gb: null, fit: "" }]
@@ -510,6 +521,47 @@ Rectangle {
                         }
                     }
                     readonly property string modelName: modelData.name
+                    // tutte le quantizzazioni (q4_K_M, q8_0, bf16… o i GGUF di Hugging Face)
+                    readonly property var quants: panel.s.modelTags[modelData.name]
+                    IconButton {
+                        text: (parent.quants && !parent.quants.loading ? "▾ " : "▸ ") + tr.t("Quantizzazioni")
+                        tip: tr.t("Tutte le versioni del modello: più bit = più preciso ma più grande")
+                        size: 28; tint: panel.s.ink; fill: panel.chip
+                        onClicked: {
+                            const m = Object.assign({}, panel.s.modelTags)
+                            if (m[modelData.name]) { delete m[modelData.name]; panel.s.modelTags = m; return }
+                            m[modelData.name] = { items: [], error: "", loading: true }
+                            panel.s.modelTags = m
+                            panel.s.send("model_tags", { name: modelData.name, hf: !!modelData.hf })
+                        }
+                    }
+                    Text {
+                        visible: !!parent.quants && (parent.quants.loading || parent.quants.error !== "" || parent.quants.items.length === 0)
+                        text: !parent.quants ? "" : parent.quants.loading ? tr.t("Cerco…")
+                            : parent.quants.error ? tr.t("Errore: ") + parent.quants.error : tr.t("Nessuna quantizzazione trovata")
+                        color: parent.quants && parent.quants.error ? "#ff5a6e" : panel.s.inkSoft
+                        font { family: panel.s.sansFamily; pixelSize: 11 }
+                    }
+                    Flow {
+                        visible: !!parent.quants && parent.quants.items.length > 0
+                        Layout.preferredWidth: col.width; spacing: 6
+                        Repeater {
+                            model: parent.parent.quants ? parent.parent.quants.items : []
+                            IconButton {
+                                readonly property string full: modelData.tag.indexOf("hf.co/") === 0 ? modelData.tag
+                                                               : parent.parent.modelName + ":" + modelData.tag
+                                text: (modelData.size ? modelData.size + " · " : "") + modelData.quant
+                                      + (modelData.gb ? " · " + modelData.gb + tr.t(" GB") : "")
+                                tip: modelData.fit === "gpu" ? tr.t("Entra nella scheda video: veloce")
+                                   : modelData.fit === "cpu" ? tr.t("Non entra nella scheda video: va, ma lento")
+                                   : modelData.fit === "big" ? tr.t("Troppo grande per questo PC") : tr.t("Scarica e usa")
+                                size: 26; tint: modelData.fit === "gpu" ? "#0b1015" : panel.s.ink
+                                fill: modelData.fit === "gpu" ? panel.s.led : modelData.fit === "big" ? (panel.s.dark ? "#4a2a30" : "#f6dde1") : panel.chip
+                                enabled: panel.s.modelProgress.done
+                                onClicked: panel.s.send("model_pull", { name: full, use: true })
+                            }
+                        }
+                    }
                 }
             }
 

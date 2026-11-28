@@ -16,6 +16,17 @@ object DeviceBrain {
     var pct by mutableStateOf(-1)
     var busy by mutableStateOf(false)
     var results by mutableStateOf(listOf<HfFile>())
+    var quants by mutableStateOf(mapOf<String, List<HfFile>>())    // repo → tutte le sue quantizzazioni
+    var quantsLoading by mutableStateOf("")
+
+    /** Apre (o chiude) l'elenco delle quantizzazioni di un repo di Hugging Face. */
+    suspend fun toggleQuants(repo: String) = withContext(Dispatchers.IO) {
+        if (repo in quants) { quants = quants - repo; return@withContext }
+        quantsLoading = repo
+        try { quants = quants + (repo to LocalLlm.quants(repo)) }
+        catch (e: Exception) { status = tr("Errore: {}", e.message) }
+        finally { quantsLoading = "" }
+    }
     var installed by mutableStateOf(listOf<String>())
     @Volatile private var stop = false
 
