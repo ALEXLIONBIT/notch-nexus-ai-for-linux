@@ -42,6 +42,7 @@ class Bus:
                     self.clients.remove(conn)
 
     def emit(self, type_, **data):
+        data = _translate(type_, data)
         msg = (json.dumps({"type": type_, **data}, ensure_ascii=False) + "\n").encode()
         with self.lock:
             for c in list(self.clients):
@@ -49,3 +50,32 @@ class Bus:
                     c.sendall(msg)
                 except OSError:
                     self.clients.remove(c)
+
+
+# testi che il backend manda all'interfaccia: tradotti nella lingua delle scritte (mai i messaggi della chat)
+_TR = {"step": ("text",), "state": ("detail",), "log": ("text",), "wake_voice": ("text",), "perms": ("text",),
+       "setup_status": ("text", "error"), "provider_result": ("text",), "confirm": ("text",),
+       "model_progress": ("text", "error"), "reply": ("text",), "tailscale": ("text", "detail"),
+       "browser_mcp": ("text",), "update_status": ("error",), "models": ("error",), "deps_status": ("text", "error")}
+
+
+def _translate(type_, data):
+    if type_ not in _TR and type_ != "tasks":
+        return data
+    from . import i18n
+    if i18n.ui_lang(i18n._cfg) == "it":
+        return data
+    data = dict(data)
+    for k in _TR.get(type_, ()):
+        if isinstance(data.get(k), str):
+            data[k] = i18n.t(data[k])
+    if type_ == "deps_status":
+        data["items"] = [dict(i, name=i18n.t(i.get("name", "")),
+                              note="\n".join(i18n.t(x) for x in (i.get("note") or "").split("\n")),
+                              current=i18n.t(i.get("current", "")), latest=i18n.t(i.get("latest", "")))
+                         for i in data.get("items", [])]
+    if type_ == "tasks":
+        data["list"] = [dict(x, step=i18n.t(x.get("step", "")), waiting=i18n.t(x.get("waiting", "")))
+                        for x in data.get("list", [])]
+    return data
+

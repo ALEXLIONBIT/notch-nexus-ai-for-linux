@@ -121,7 +121,7 @@ Item {
                 readonly property bool auto: notch.s.config.auto_mode === true
                 width: modeTxt.implicitWidth + 18; height: 24; radius: 12
                 color: auto ? "#ffc861" : "#1c232c"
-                Text { id: modeTxt; anchors.centerIn: parent; text: parent.auto ? "⚡ Auto" : "Manuale"
+                Text { id: modeTxt; anchors.centerIn: parent; text: parent.auto ? tr.t("⚡ Auto") : tr.t("Manuale")
                        color: parent.auto ? "#1a1306" : "#c9d1da"; font { family: notch.s.sansFamily; pixelSize: 12; weight: Font.Bold } }
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                     onClicked: notch.s.send("config", { config: { auto_mode: !parent.auto } }) }
@@ -130,12 +130,12 @@ Item {
             Row {
                 visible: notch.expanded
                 spacing: 2
-                IconButton { glyph: "stop"; tip: "Ferma"; visible: notch.busy; tint: "white"; fill: "#d9364b"
+                IconButton { glyph: "stop"; tip: tr.t("Ferma"); visible: notch.busy; tint: "white"; fill: "#d9364b"
                     onClicked: notch.s.send("stop") }
-                IconButton { glyph: "mic"; tip: "Parla"; tint: "#e8edf2"; visible: !notch.busy; onClicked: notch.s.send("listen") }
-                IconButton { glyph: notch.pinned ? "pinned" : "pin"; tip: notch.pinned ? "Lascia chiudere" : "Tieni aperto"; tint: "#e8edf2"; onClicked: notch.pinned = !notch.pinned }
-                IconButton { glyph: "chat"; tip: "Chat"; tint: "#e8edf2"; onClicked: notch.s.chatOpen = true }
-                IconButton { glyph: "expand"; tip: "Schermo intero"; tint: "#e8edf2"; onClicked: notch.s.fullscreen = true }
+                IconButton { glyph: "mic"; tip: tr.t("Parla"); tint: "#e8edf2"; visible: !notch.busy; onClicked: notch.s.send("listen") }
+                IconButton { glyph: notch.pinned ? "pinned" : "pin"; tip: notch.pinned ? tr.t("Lascia chiudere") : tr.t("Tieni aperto"); tint: "#e8edf2"; onClicked: notch.pinned = !notch.pinned }
+                IconButton { glyph: "chat"; tip: tr.t("Chat"); tint: "#e8edf2"; onClicked: notch.s.chatOpen = true }
+                IconButton { glyph: "expand"; tip: tr.t("Schermo intero"); tint: "#e8edf2"; onClicked: notch.s.fullscreen = true }
             }
         }
 
@@ -152,7 +152,7 @@ Item {
             // quello che hai detto tu
             Text {
                 visible: notch.s.transcript !== ""
-                text: "Tu: " + notch.s.transcript
+                text: tr.t("Tu: ") + notch.s.transcript
                 color: "#7f8a96"; font { family: notch.s.sansFamily; pixelSize: 13 }
                 wrapMode: Text.Wrap; Layout.fillWidth: true; maximumLineCount: 2; elide: Text.ElideRight
             }
@@ -178,7 +178,7 @@ Item {
                     wrapMode: Text.Wrap; Layout.fillWidth: true
                     Layout.maximumHeight: 96; clip: true
                 }
-                IconButton { glyph: "copy"; size: 28; tint: "#9aa5b1"; tip: "Copia la risposta"
+                IconButton { glyph: "copy"; size: 28; tint: "#9aa5b1"; tip: tr.t("Copia la risposta")
                     Layout.alignment: Qt.AlignTop; onClicked: notch.s.copy(notch.s.reply) }
             }
 
@@ -241,18 +241,18 @@ Item {
                                    color: "#dfe6ec"; font { family: notch.s.sansFamily; pixelSize: 10; weight: Font.Bold } }
                         }
                         Text {
-                            text: parent.modelData.text || "Ti ascolto…"
+                            text: parent.modelData.text || tr.t("Ti ascolto…")
                             color: "#c9d1da"; elide: Text.ElideRight; Layout.fillWidth: true
                             font { family: notch.s.sansFamily; pixelSize: 12 }
                         }
                         Text {
-                            text: parent.modelData.waiting === "desktop" ? "aspetta il suo desktop"
-                                : parent.modelData.waiting === "other" ? "in coda" : (parent.modelData.step || "…")
+                            text: parent.modelData.waiting === "desktop" ? tr.t("aspetta il suo desktop")
+                                : parent.modelData.waiting === "other" ? tr.t("in coda") : (parent.modelData.step || "…")
                             color: parent.modelData.waiting !== "" ? notch.s.thinkAmber : "#6e7984"
                             elide: Text.ElideRight; Layout.maximumWidth: 210
                             font { family: notch.s.sansFamily; pixelSize: 11 }
                         }
-                        IconButton { glyph: "close"; size: 22; tint: "#e8edf2"; tip: "Ferma questo compito"
+                        IconButton { glyph: "close"; size: 22; tint: "#e8edf2"; tip: tr.t("Ferma questo compito")
                             onClicked: notch.s.send("task_stop", { id: parent.modelData.id }) }
                     }
                 }
@@ -268,9 +268,9 @@ Item {
                     color: notch.s.thinkAmber; font { family: notch.s.sansFamily; pixelSize: 14; weight: Font.DemiBold }
                     wrapMode: Text.Wrap; Layout.fillWidth: true
                 }
-                IconButton { text: "Sì, procedi"; tint: "#1a1306"; fill: notch.s.thinkAmber; size: 32
+                IconButton { text: tr.t("Sì, procedi"); tint: "#1a1306"; fill: notch.s.thinkAmber; size: 32
                     onClicked: notch.s.send("confirm", { id: notch.s.confirmId, ok: true }) }
-                IconButton { text: "No"; tint: "#e8edf2"; fill: "#232a33"; size: 32
+                IconButton { text: tr.t("No"); tint: "#e8edf2"; fill: "#232a33"; size: 32
                     onClicked: notch.s.send("confirm", { id: notch.s.confirmId, ok: false }) }
             }
 
@@ -291,7 +291,7 @@ Item {
                 id: input
                 Layout.fillWidth: true
                 Layout.bottomMargin: 6
-                placeholderText: "Scrivi a NEXUS…"
+                placeholderText: tr.t("Scrivi a NEXUS…")
                 color: "#eef2f5"; placeholderTextColor: "#56606b"
                 font { family: notch.s.sansFamily; pixelSize: 14 }
                 leftPadding: 16; rightPadding: 44

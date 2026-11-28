@@ -14,7 +14,7 @@ Window {
     readonly property color bubble: s.dark ? "#1d232b" : "#eef1f4"
     readonly property bool busy: s.st === "thinking" || s.st === "acting" || s.st === "speaking" || s.st === "listening"
     property var files: []          // allegati (Ctrl+V o trascinati sulla finestra)
-    title: "NEXUS · Chat"
+    title: tr.t("NEXUS · Chat")
     width: 980; height: 680
     minimumWidth: 640; minimumHeight: 420
     color: bg
@@ -24,11 +24,11 @@ Window {
 
     function when(t) {
         var d = new Date(t * 1000), now = new Date()
-        var hm = d.toLocaleTimeString(Qt.locale("it_IT"), "HH:mm")
+        var hm = d.toLocaleTimeString(Qt.locale("it_IT"), tr.t("HH:mm"))
         if (d.toDateString() === now.toDateString()) return hm
         var y = new Date(now); y.setDate(now.getDate() - 1)
-        if (d.toDateString() === y.toDateString()) return "ieri " + hm
-        return d.toLocaleDateString(Qt.locale("it_IT"), "d MMM") + " " + hm
+        if (d.toDateString() === y.toDateString()) return tr.t("ieri ") + hm
+        return d.toLocaleDateString(Qt.locale("it_IT"), tr.t("d MMM")) + " " + hm
     }
 
     DropArea {
@@ -49,15 +49,15 @@ Window {
                 anchors.fill: parent; anchors.margins: 14; spacing: 10
                 RowLayout {
                     Layout.fillWidth: true
-                    Text { text: "Chat"; color: win.s.ink; Layout.fillWidth: true
+                    Text { text: tr.t("Chat"); color: win.s.ink; Layout.fillWidth: true
                            font { family: win.s.sansFamily; pixelSize: 22; weight: Font.ExtraBold } }
-                    IconButton { text: "+ Nuova"; size: 32; tint: "#0b1015"; fill: win.s.led
+                    IconButton { text: tr.t("+ Nuova"); size: 32; tint: "#0b1015"; fill: win.s.led
                         onClicked: { win.s.send("chat_new", { query: win.s.chatQuery }); input.forceActiveFocus() } }
                 }
                 TextField {
                     id: search
                     Layout.fillWidth: true
-                    placeholderText: "Cerca nelle chat…"
+                    placeholderText: tr.t("Cerca nelle chat…")
                     text: win.s.chatQuery
                     color: win.s.ink; placeholderTextColor: win.s.inkSoft
                     font { family: win.s.sansFamily; pixelSize: 13 }
@@ -92,14 +92,14 @@ Window {
                             Text { text: modelData.preview; color: win.s.inkSoft; elide: Text.ElideRight; Layout.fillWidth: true
                                    font { family: win.s.sansFamily; pixelSize: 11 } }
                         }
-                        IconButton { glyph: "close"; size: 26; tint: win.s.inkSoft; tip: "Elimina"
+                        IconButton { glyph: "close"; size: 26; tint: win.s.inkSoft; tip: tr.t("Elimina")
                             anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
                             onClicked: win.s.send("chat_delete", { id: modelData.id, query: win.s.chatQuery }) }
                     }
                     Text {
                         anchors.centerIn: parent; width: parent.width - 20; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
                         visible: parent.count === 0
-                        text: win.s.chatQuery ? "Nessuna chat con “" + win.s.chatQuery + "”" : "Ancora nessuna chat: scrivi o parla a NEXUS."
+                        text: win.s.chatQuery ? tr.t("Nessuna chat con “") + win.s.chatQuery + "”" : tr.t("Ancora nessuna chat: scrivi o parla a NEXUS.")
                         color: win.s.inkSoft; font { family: win.s.sansFamily; pixelSize: 12 }
                     }
                 }
@@ -114,10 +114,10 @@ Window {
                 Layout.fillWidth: true; Layout.margins: 18; Layout.bottomMargin: 6
                 Text {
                     Layout.fillWidth: true
-                    text: win.s.chatTitle || "Nuova chat"; elide: Text.ElideRight
+                    text: win.s.chatTitle || tr.t("Nuova chat"); elide: Text.ElideRight
                     color: win.s.ink; font { family: win.s.sansFamily; pixelSize: 18; weight: Font.Bold }
                 }
-                IconButton { glyph: "close"; size: 32; tint: win.s.inkSoft; tip: "Chiudi"; onClicked: win.s.chatOpen = false }
+                IconButton { glyph: "close"; size: 32; tint: win.s.inkSoft; tip: tr.t("Chiudi"); onClicked: win.s.chatOpen = false }
             }
             ListView {
                 id: msgs
@@ -135,7 +135,7 @@ Window {
                     height: b.height
                     HoverHandler { id: rowHover }
                     IconButton {   // copia tutto il messaggio (per una parte: selezionala e Ctrl+C)
-                        glyph: "copy"; size: 26; tint: win.s.inkSoft; tip: "Copia"
+                        glyph: "copy"; size: 26; tint: win.s.inkSoft; tip: tr.t("Copia")
                         visible: rowHover.hovered
                         anchors.verticalCenter: b.verticalCenter
                         x: row.mine ? b.x - width - 4 : b.x + b.width + 4
@@ -163,7 +163,7 @@ Window {
                 }
                 Text {
                     anchors.centerIn: parent; visible: parent.count === 0
-                    text: "Scrivi qui sotto o premi il microfono per parlare."
+                    text: tr.t("Scrivi qui sotto o premi il microfono per parlare.")
                     color: win.s.inkSoft; font { family: win.s.sansFamily; pixelSize: 13 }
                 }
             }
@@ -182,7 +182,7 @@ Window {
             Text {
                 Layout.leftMargin: 20; Layout.topMargin: 4
                 visible: win.busy
-                text: win.s.st === "listening" ? "Ti ascolto…" : win.s.st === "speaking" ? "Rispondo…" : (win.s.detail || "Ci penso…")
+                text: win.s.st === "listening" ? tr.t("Ti ascolto…") : win.s.st === "speaking" ? tr.t("Rispondo…") : (win.s.detail || tr.t("Ci penso…"))
                 color: win.s.inkSoft; font { family: win.s.sansFamily; pixelSize: 12; italic: true }
             }
             RowLayout {
@@ -190,7 +190,7 @@ Window {
                 TextField {
                     id: input
                     Layout.fillWidth: true
-                    placeholderText: "Scrivi a NEXUS…"
+                    placeholderText: tr.t("Scrivi a NEXUS…")
                     color: win.s.ink; placeholderTextColor: win.s.inkSoft
                     font { family: win.s.sansFamily; pixelSize: 14 }
                     leftPadding: 16
@@ -208,8 +208,8 @@ Window {
                     }
                 }
                 IconButton { glyph: "send"; size: 44; tint: (input.text || win.files.length) ? "#0b1015" : win.s.inkSoft
-                    fill: (input.text || win.files.length) ? win.s.led : win.bubble; tip: "Invia"; onClicked: input.accepted() }
-                IconButton { glyph: win.busy ? "stop" : "mic"; size: 44; tip: win.busy ? "Ferma" : "Parla"
+                    fill: (input.text || win.files.length) ? win.s.led : win.bubble; tip: tr.t("Invia"); onClicked: input.accepted() }
+                IconButton { glyph: win.busy ? "stop" : "mic"; size: 44; tip: win.busy ? tr.t("Ferma") : tr.t("Parla")
                     tint: win.busy ? "white" : win.s.ink; fill: win.busy ? "#d9364b" : win.bubble
                     onClicked: win.s.send(win.busy ? "stop" : "listen") }
             }

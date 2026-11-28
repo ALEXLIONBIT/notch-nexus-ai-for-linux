@@ -206,8 +206,9 @@ class OpenAIProvider:
         return sorted(m.id for m in self.client.models.list().data)
 
     def transcribe(self, wav_path, model):
+        from . import i18n as _i18n
         with open(wav_path, "rb") as f:
-            r = self.client.audio.transcriptions.create(model=model, file=f, language="it")
+            r = self.client.audio.transcriptions.create(model=model, file=f, language=_i18n.lang(_i18n._cfg))
         return r.text
 
 

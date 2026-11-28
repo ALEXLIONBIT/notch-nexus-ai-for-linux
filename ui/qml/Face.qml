@@ -39,9 +39,9 @@ Rectangle {
     Row {
         anchors { right: parent.right; top: parent.top; margins: 30 }
         spacing: 6
-        IconButton { glyph: "gear"; tip: "Personalizza"; tint: face.s.ink; size: 40
+        IconButton { glyph: "gear"; tip: tr.t("Personalizza"); tint: face.s.ink; size: 40
             onClicked: face.s.settingsOpen = !face.s.settingsOpen }
-        IconButton { glyph: "close"; tip: "Esci (Esc)"; tint: face.s.ink; size: 40
+        IconButton { glyph: "close"; tip: tr.t("Esci (Esc)"); tint: face.s.ink; size: 40
             onClicked: face.s.fullscreen = false }
     }
 
@@ -100,7 +100,7 @@ Rectangle {
         }
         Text {
             visible: face.s.transcript !== ""
-            text: "Tu: " + face.s.transcript
+            text: tr.t("Tu: ") + face.s.transcript
             color: face.s.inkSoft
             font { family: face.s.sansFamily; pixelSize: 16 }
             horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
@@ -112,9 +112,9 @@ Rectangle {
             Layout.alignment: Qt.AlignHCenter
             spacing: 10
             Text { text: face.s.confirmText; color: face.s.ink; font { family: face.s.sansFamily; pixelSize: 18; weight: Font.DemiBold } }
-            IconButton { text: "Sì, procedi"; size: 40; tint: "#1a1306"; fill: face.s.thinkAmber
+            IconButton { text: tr.t("Sì, procedi"); size: 40; tint: "#1a1306"; fill: face.s.thinkAmber
                 onClicked: face.s.send("confirm", { id: face.s.confirmId, ok: true }) }
-            IconButton { text: "No"; size: 40; tint: face.s.ink; fill: face.s.dark ? "#2a2e35" : "#dde2e7"
+            IconButton { text: tr.t("No"); size: 40; tint: face.s.ink; fill: face.s.dark ? "#2a2e35" : "#dde2e7"
                 onClicked: face.s.send("confirm", { id: face.s.confirmId, ok: false }) }
         }
     }
@@ -135,7 +135,7 @@ Rectangle {
             IconButton {
                 size: 44
                 glyph: parent.busy ? "stop" : "mic"
-                tip: parent.busy ? "Ferma" : "Parla"
+                tip: parent.busy ? tr.t("Ferma") : tr.t("Parla")
                 tint: "white"
                 fill: parent.busy ? "#d9364b" : (face.s.dark ? "#3a404a" : "#1f242b")
                 onClicked: face.s.send(parent.busy ? "stop" : "listen")
@@ -143,14 +143,14 @@ Rectangle {
             TextField {
                 id: input
                 Layout.fillWidth: true
-                placeholderText: "Chiedi qualcosa o dai un comando…"
+                placeholderText: tr.t("Chiedi qualcosa o dai un comando…")
                 color: face.s.ink; placeholderTextColor: face.s.inkSoft
                 font { family: face.s.sansFamily; pixelSize: 17 }
                 background: Item {}
                 onAccepted: { if (text.trim()) face.s.send("text", { text: text }); text = "" }
             }
             IconButton {
-                size: 44; glyph: "send"; tip: "Invia"
+                size: 44; glyph: "send"; tip: tr.t("Invia")
                 tint: input.text ? "#0b1015" : face.s.inkSoft
                 fill: input.text ? face.s.led : "transparent"
                 onClicked: input.accepted()

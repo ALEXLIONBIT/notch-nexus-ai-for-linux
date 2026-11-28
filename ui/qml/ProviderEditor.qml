@@ -58,12 +58,12 @@ Rectangle {
 
         RowLayout {
             Layout.fillWidth: true
-            Text { text: pe.editing ? "Modifica provider" : "Aggiungi provider"; color: pe.s.ink
+            Text { text: pe.editing ? tr.t("Modifica provider") : tr.t("Aggiungi provider"); color: pe.s.ink
                    font { family: pe.s.sansFamily; pixelSize: 17; weight: Font.Bold } Layout.fillWidth: true }
             IconButton { glyph: "close"; tint: pe.s.ink; size: 30; onClicked: pe.closed() }
         }
 
-        Label2 { text: "Tipo" }
+        Label2 { text: tr.t("Tipo") }
         Flow {
             Layout.fillWidth: true; Layout.preferredWidth: col.width; spacing: 6
             Repeater {
@@ -72,7 +72,7 @@ Rectangle {
                     width: t.implicitWidth + 20; height: 30; radius: 15
                     color: pe.preset === modelData ? pe.s.ink : pe.field
                     Text { id: t; anchors.centerIn: parent
-                        text: pe.s.presets[modelData].label.replace(" (questo PC, rete o Tailscale)", "").replace(" (compatibile OpenAI)", "")
+                        text: pe.s.presets[modelData].label.replace(tr.t(" (questo PC, rete o Tailscale)"), "").replace(tr.t(" (compatibile OpenAI)"), "")
                         color: pe.preset === modelData ? (pe.s.dark ? "#16181c" : "#ffffff") : pe.s.ink
                         font { family: pe.s.sansFamily; pixelSize: 12; weight: Font.DemiBold } }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: pe.pickPreset(modelData) }
@@ -82,38 +82,38 @@ Rectangle {
         Text {
             visible: pe.pr.kind === "ollama"
             Layout.fillWidth: true; wrapMode: Text.Wrap
-            text: "Per un altro PC (in casa o via Tailscale): lì avvia Ollama con OLLAMA_HOST=0.0.0.0 e qui scrivi http://IP-DEL-PC:11434"
+            text: tr.t("Per un altro PC (in casa o via Tailscale): lì avvia Ollama con OLLAMA_HOST=0.0.0.0 e qui scrivi http://IP-DEL-PC:11434")
             color: pe.s.inkSoft; font { family: pe.s.sansFamily; pixelSize: 11 }
         }
 
-        Label2 { text: "Nome" }
-        Field { id: nameF; placeholderText: "Es. PC fisso in salotto" }
-        Label2 { text: "Indirizzo (URL)" }
+        Label2 { text: tr.t("Nome") }
+        Field { id: nameF; placeholderText: tr.t("Es. PC fisso in salotto") }
+        Label2 { text: tr.t("Indirizzo (URL)") }
         Field { id: urlF; placeholderText: "http://100.64.0.2:11434"; onEditingFinished: autoLoad.restart() }
-        Label2 { text: pe.editing && pe.editing.api_key_hint ? "Chiave API (salvata: " + pe.editing.api_key_hint + ", lascia vuoto per tenerla)" : "Chiave API"  }
+        Label2 { text: pe.editing && pe.editing.api_key_hint ? tr.t("Chiave API (salvata: ") + pe.editing.api_key_hint + tr.t(", lascia vuoto per tenerla)") : tr.t("Chiave API")  }
         Field { id: keyF; echoMode: TextInput.Password
-                placeholderText: pe.pr.needs_key ? "sk-…" : "Facoltativa (se il server la chiede)"
+                placeholderText: pe.pr.needs_key ? tr.t("sk-…") : tr.t("Facoltativa (se il server la chiede)")
                 onTextChanged: autoLoad.restart() }
         // appena ci sono indirizzo e chiave, carica da solo l'elenco dei modelli disponibili
         Timer {
             id: autoLoad; interval: 900
             onTriggered: if (urlF.text.trim() && (keyF.text.trim().length > 8 || (pe.editing && pe.editing.api_key_hint) || !pe.pr.needs_key)) {
-                pe.s.providerMsg = "Carico i modelli disponibili…"
+                pe.s.providerMsg = tr.t("Carico i modelli disponibili…")
                 pe.s.send("provider_models", { id: pe.editing ? pe.editing.id : "", provider: pe.draft() })
             }
         }
 
-        Label2 { text: "Modello" }
+        Label2 { text: tr.t("Modello") }
         RowLayout {
             Layout.fillWidth: true; spacing: 6
-            Field { id: modelF; placeholderText: pe.s.providerModels.length ? "Scrivi per cercare o scegli qui sotto" : "Es. qwen3.5:9b" }
-            IconButton { text: "Carica modelli"; size: 36; tint: pe.s.ink; fill: pe.field
-                onClicked: { pe.s.providerMsg = "Carico…"; pe.s.send("provider_models", { id: pe.editing ? pe.editing.id : "", provider: pe.draft() }) } }
+            Field { id: modelF; placeholderText: pe.s.providerModels.length ? tr.t("Scrivi per cercare o scegli qui sotto") : tr.t("Es. qwen3.5:9b") }
+            IconButton { text: tr.t("Carica modelli"); size: 36; tint: pe.s.ink; fill: pe.field
+                onClicked: { pe.s.providerMsg = tr.t("Carico…"); pe.s.send("provider_models", { id: pe.editing ? pe.editing.id : "", provider: pe.draft() }) } }
         }
         // lista modelli trovati
         Text {
             visible: pe.s.providerModels.length > 0
-            text: pe.s.providerModels.length + " modelli disponibili con questa chiave" + (col.shown.length < pe.s.providerModels.length ? " · " + col.shown.length + " trovati" : "") + ": toccane uno"
+            text: pe.s.providerModels.length + tr.t(" modelli disponibili con questa chiave") + (col.shown.length < pe.s.providerModels.length ? " · " + col.shown.length + tr.t(" trovati") : "") + tr.t(": toccane uno")
             color: pe.s.inkSoft; font { family: pe.s.sansFamily; pixelSize: 11 }
         }
         property var shown: {
@@ -150,10 +150,10 @@ Rectangle {
 
         RowLayout {
             Layout.fillWidth: true; Layout.topMargin: 6; spacing: 8
-            IconButton { text: "Prova"; size: 38; tint: pe.s.ink; fill: pe.field
-                onClicked: { pe.s.providerMsg = "Provo la connessione…"; pe.s.send("provider_test", { id: pe.editing ? pe.editing.id : "", provider: pe.draft() }) } }
+            IconButton { text: tr.t("Prova"); size: 38; tint: pe.s.ink; fill: pe.field
+                onClicked: { pe.s.providerMsg = tr.t("Provo la connessione…"); pe.s.send("provider_test", { id: pe.editing ? pe.editing.id : "", provider: pe.draft() }) } }
             Item { Layout.fillWidth: true }
-            IconButton { text: "Salva e usa"; size: 38; tint: "#0b1015"; fill: pe.s.led
+            IconButton { text: tr.t("Salva e usa"); size: 38; tint: "#0b1015"; fill: pe.s.led
                 onClicked: { pe.s.send("provider_save", { provider: pe.draft(), select: true }); pe.closed() } }
         }
     }

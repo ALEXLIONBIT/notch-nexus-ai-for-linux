@@ -24,7 +24,8 @@ class Voice:
 
     def _voice_path(self):
         """La voce scelta: nella cartella delle voci, tra quelle incluse nell'app, oppure scaricata al volo."""
-        name = self.cfg["voice"]
+        from .i18n import voice
+        name = voice(self.cfg)                      # la predefinita segue la lingua del sistema
         path = VOICES_DIR / f"{name}.onnx"
         if path.exists():
             return path

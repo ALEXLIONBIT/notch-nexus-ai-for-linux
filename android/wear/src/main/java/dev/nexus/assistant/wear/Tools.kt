@@ -69,7 +69,7 @@ class Tools(private val ctx: Context, private val onStep: (String) -> Unit, priv
     private fun start(i: Intent) { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); ctx.startActivity(i) }
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
     private fun get(url: String): String = http.newCall(Request.Builder().url(url).header("User-Agent", ua)
-        .header("Accept-Language", "it-IT,it;q=0.9").build()).execute().use { r ->
+        .header("Accept-Language", "${L.tag},${L.speech};q=0.9").build()).execute().use { r ->
         if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
         r.body?.string().orEmpty()
     }
@@ -153,7 +153,7 @@ class Tools(private val ctx: Context, private val onStep: (String) -> Unit, priv
         onStep("Cerco: $q")
         val out = StringBuilder()
         runCatching {
-            val html = get("https://html.duckduckgo.com/html/?q=${enc(q)}&kl=it-it")
+            val html = get("https://html.duckduckgo.com/html/?q=${enc(q)}&kl=${L.tag.lowercase().split("-").let { it[1] + "-" + it[0] }}")
             val links = Regex("<a[^>]+class=\"result__a\"[^>]+href=\"([^\"]+)\"[^>]*>(.*?)</a>", RegexOption.DOT_MATCHES_ALL).findAll(html).toList()
             val snips = Regex("class=\"result__snippet\"[^>]*>(.*?)</a>", RegexOption.DOT_MATCHES_ALL).findAll(html).map { clean(it.groupValues[1]) }.toList()
             links.take(6).forEachIndexed { i, m ->
@@ -176,7 +176,7 @@ class Tools(private val ctx: Context, private val onStep: (String) -> Unit, priv
     /** Open-Meteo: gratis e senza chiave. */
     private fun weather(city: String): String {
         onStep("Meteo di $city")
-        val g = JSONObject(get("https://geocoding-api.open-meteo.com/v1/search?count=1&language=it&name=${enc(city)}"))
+        val g = JSONObject(get("https://geocoding-api.open-meteo.com/v1/search?count=1&language=${L.speech}&name=${enc(city)}"))
         val r = g.optJSONArray("results")?.optJSONObject(0) ?: return "Non trovo la città $city."
         val w = JSONObject(get("https://api.open-meteo.com/v1/forecast?latitude=${r.getDouble("latitude")}&longitude=${r.getDouble("longitude")}" +
             "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m" +

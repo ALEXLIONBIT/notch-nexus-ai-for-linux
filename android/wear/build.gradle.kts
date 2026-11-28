@@ -5,6 +5,8 @@ plugins {
 }
 
 android {
+    // scritte in inglese: lo stesso dizionario del PC (ui/qml/i18n/en.json)
+    sourceSets["main"].assets.srcDir(rootProject.file("../ui/qml/i18n"))
     namespace = "dev.nexus.assistant.wear"
     compileSdk = 35
     ndkVersion = "29.0.14206865"   // serve per togliere i simboli di debug dalle librerie native
@@ -13,8 +15,8 @@ android {
         applicationId = "dev.nexus.assistant"
         minSdk = 30            // Wear OS 3 e successivi (Galaxy Watch 4+, Pixel Watch, …)
         targetSdk = 34
-        versionCode = 100009
-        versionName = "0.3.0"
+        versionCode = 100010
+        versionName = "0.4.0"
     }
     // firma delle release: ~/.android/nexus-release.keystore (fuori dal repo). Stessa chiave per telefono e orologio,
     // altrimenti gli aggiornamenti non si installano e l'orologio non riceve le impostazioni dal telefono.

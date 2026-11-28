@@ -21,7 +21,7 @@ Rectangle {
         spacing: 18
 
         Text {
-            text: "Benvenuto in NEXUS"
+            text: tr.t("Benvenuto in NEXUS")
             color: setup.s.ink
             font.family: setup.s.sansFamily; font.pixelSize: 28; font.weight: Font.ExtraBold
         }
@@ -29,19 +29,19 @@ Rectangle {
         Text {
             visible: setup.permsStep
             Layout.fillWidth: true; wrapMode: Text.WordWrap
-            text: "Prima i permessi, così posso aiutarti davvero. Puoi sistemarli anche dopo."
+            text: tr.t("Prima i permessi, così posso aiutarti davvero. Puoi sistemarli anche dopo.")
             color: setup.s.inkSoft; font.family: setup.s.sansFamily; font.pixelSize: 15
         }
         Repeater {
             model: setup.permsStep ? [
-                { ok: setup.s.perms.uinput, title: "Mouse e tastiera",
-                  body: setup.s.perms.uinput ? "Posso cliccare e scrivere al posto tuo." : "Per cliccare e scrivere al posto tuo serve un permesso (ti chiedo la password una volta).",
-                  action: setup.s.perms.uinput ? "" : "Concedi" },
-                { ok: setup.s.perms.mic, title: "Microfono",
-                  body: setup.s.perms.mic ? "Ti sento." : "Non trovo un microfono: collegalo (lo cerco da solo ogni 10 secondi). Intanto puoi scrivermi.",
+                { ok: setup.s.perms.uinput, title: tr.t("Mouse e tastiera"),
+                  body: setup.s.perms.uinput ? tr.t("Posso cliccare e scrivere al posto tuo.") : tr.t("Per cliccare e scrivere al posto tuo serve un permesso (ti chiedo la password una volta)."),
+                  action: setup.s.perms.uinput ? "" : tr.t("Concedi") },
+                { ok: setup.s.perms.mic, title: tr.t("Microfono"),
+                  body: setup.s.perms.mic ? tr.t("Ti sento.") : tr.t("Non trovo un microfono: collegalo (lo cerco da solo ogni 10 secondi). Intanto puoi scrivermi."),
                   action: "" },
-                { ok: setup.s.perms.ocr, title: "Leggere lo schermo",
-                  body: setup.s.perms.ocr ? "Posso leggere quello che c'è sullo schermo." : "Per leggere lo schermo installa tesseract: sudo pacman -S tesseract tesseract-data-ita (Arch) oppure sudo apt install tesseract-ocr tesseract-ocr-ita (Ubuntu, Mint).",
+                { ok: setup.s.perms.ocr, title: tr.t("Leggere lo schermo"),
+                  body: setup.s.perms.ocr ? tr.t("Posso leggere quello che c'è sullo schermo.") : tr.t("Per leggere lo schermo installa tesseract: sudo pacman -S tesseract tesseract-data-ita (Arch) oppure sudo apt install tesseract-ocr tesseract-ocr-ita (Ubuntu, Mint)."),
                   action: "" }
             ] : []
             delegate: Rectangle {
@@ -68,7 +68,7 @@ Rectangle {
                     IconButton {
                         visible: prow.modelData.action !== ""
                         text: prow.modelData.action; size: 34; tint: "#0b1015"; fill: setup.s.led
-                        onClicked: { setup.s.perms = Object.assign({}, setup.s.perms, { text: "Ti chiedo la password…", ok: true }); setup.s.send("perms_grant") }
+                        onClicked: { setup.s.perms = Object.assign({}, setup.s.perms, { text: tr.t("Ti chiedo la password…"), ok: true }); setup.s.send("perms_grant") }
                     }
                 }
             }
@@ -83,9 +83,9 @@ Rectangle {
         RowLayout {
             visible: setup.permsStep
             Layout.fillWidth: true
-            IconButton { text: "Ricontrolla"; size: 38; tint: setup.s.ink; fill: Qt.rgba(1, 1, 1, 0.08); onClicked: setup.s.send("perms_status") }
+            IconButton { text: tr.t("Ricontrolla"); size: 38; tint: setup.s.ink; fill: Qt.rgba(1, 1, 1, 0.08); onClicked: setup.s.send("perms_status") }
             Item { Layout.fillWidth: true }
-            IconButton { text: "Avanti"; size: 38; tint: "#0b1015"; fill: setup.s.led; onClicked: setup.s.permsSeen = true }
+            IconButton { text: tr.t("Avanti"); size: 38; tint: "#0b1015"; fill: setup.s.led; onClicked: setup.s.permsSeen = true }
         }
 
         // ---------------------------------------------------------------- passo 2: cervello
@@ -93,17 +93,17 @@ Rectangle {
             visible: !setup.permsStep
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            text: "Dove deve ragionare il tuo robot? Puoi cambiarlo quando vuoi da Personalizza → Cervello."
+            text: tr.t("Dove deve ragionare il tuo robot? Puoi cambiarlo quando vuoi da Personalizza → Cervello.")
             color: setup.s.inkSoft
             font.family: setup.s.sansFamily; font.pixelSize: 15
         }
 
         Repeater {
             model: [
-                { key: "local", title: "Su questo PC (gratis, offline)",
-                  body: "Installo Ollama e scarico il cervello più adatto alla tua scheda video. Servono qualche GB e qualche minuto." },
-                { key: "provider", title: "Con un provider",
-                  body: "Il tuo PC di casa via Tailscale, OpenAI, Claude, Gemini, Groq… Ideale per PC leggeri." }
+                { key: "local", title: tr.t("Su questo PC (gratis, offline)"),
+                  body: tr.t("Installo Ollama e scarico il cervello più adatto alla tua scheda video. Servono qualche GB e qualche minuto.") },
+                { key: "provider", title: tr.t("Con un provider"),
+                  body: tr.t("Il tuo PC di casa via Tailscale, OpenAI, Claude, Gemini, Groq… Ideale per PC leggeri.") }
             ]
             delegate: AbstractButton {
                 id: opt
@@ -115,7 +115,7 @@ Rectangle {
                 hoverEnabled: true
                 onClicked: {
                     setup.s.setupWantsProvider = modelData.key === "provider"
-                    setup.s.setup = { text: modelData.key === "local" ? "Preparo…" : "", pct: -1, done: false, error: "", working: modelData.key === "local" }
+                    setup.s.setup = { text: modelData.key === "local" ? tr.t("Preparo…") : "", pct: -1, done: false, error: "", working: modelData.key === "local" }
                     setup.s.send("setup_choice", { choice: modelData.key })
                 }
                 background: Rectangle {
@@ -150,7 +150,7 @@ Rectangle {
             spacing: 8
             Text {
                 Layout.fillWidth: true; wrapMode: Text.WordWrap
-                text: setup.s.setup.error !== "" ? "Non ci sono riuscito: " + setup.s.setup.error : setup.s.setup.text
+                text: setup.s.setup.error !== "" ? tr.t("Non ci sono riuscito: ") + setup.s.setup.error : setup.s.setup.text
                 color: setup.s.setup.error !== "" ? "#ff5a6e" : setup.s.ink
                 font.family: setup.s.sansFamily; font.pixelSize: 14
             }

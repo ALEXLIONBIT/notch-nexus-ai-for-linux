@@ -90,18 +90,18 @@ Rectangle {
                 Layout.fillWidth: true
                 ColumnLayout {
                     spacing: 2
-                    Text { text: "Disegna il tuo robot"; color: ed.s.ink; font { family: ed.s.sansFamily; pixelSize: 28; weight: Font.ExtraBold } }
-                    Text { text: "Scegli un colore e trascina sui LED. Clic su un LED dello stesso colore per spegnerlo."
+                    Text { text: tr.t("Disegna il tuo robot"); color: ed.s.ink; font { family: ed.s.sansFamily; pixelSize: 28; weight: Font.ExtraBold } }
+                    Text { text: tr.t("Scegli un colore e trascina sui LED. Clic su un LED dello stesso colore per spegnerlo.")
                            color: ed.s.inkSoft; font { family: ed.s.sansFamily; pixelSize: 14 } }
                 }
                 Item { Layout.fillWidth: true }
-                IconButton { text: "Fatto"; size: 42; tint: "#0b1015"; fill: ed.s.led; onClicked: ed.s.editorOpen = false }
+                IconButton { text: tr.t("Fatto"); size: 42; tint: "#0b1015"; fill: ed.s.led; onClicked: ed.s.editorOpen = false }
             }
 
             // tavolozza
             RowLayout {
                 spacing: 10
-                Text { text: "Colore"; color: ed.s.inkSoft; font { family: ed.s.sansFamily; pixelSize: 14; weight: Font.DemiBold } }
+                Text { text: tr.t("Colore"); color: ed.s.inkSoft; font { family: ed.s.sansFamily; pixelSize: 14; weight: Font.DemiBold } }
                 Repeater {
                     model: 9
                     Rectangle {
@@ -116,14 +116,14 @@ Rectangle {
                             onClicked: {
                                 if (ed.brush === index && index > 0) {     // secondo clic = cambia questo colore
                                     ed.editIndex = index
-                                    picker.title = index === 1 ? "Colore principale" : "Colore " + index
+                                    picker.title = index === 1 ? tr.t("Colore principale") : tr.t("Colore ") + index
                                     picker.load(ed.s.paletteColor(index))
                                 }
                                 ed.brush = index
                             }
                         }
                         ToolTip.visible: hh.hovered
-                        ToolTip.text: index === 0 ? "Gomma" : index === 1 ? "Colore principale (clicca di nuovo per cambiarlo)" : "Clicca di nuovo per cambiarlo"
+                        ToolTip.text: index === 0 ? tr.t("Gomma") : index === 1 ? tr.t("Colore principale (clicca di nuovo per cambiarlo)") : tr.t("Clicca di nuovo per cambiarlo")
                         ToolTip.delay: 500
                         HoverHandler { id: hh }
                     }
@@ -137,7 +137,7 @@ Rectangle {
                 ColumnLayout {
                     Layout.preferredWidth: 1; Layout.fillWidth: true; Layout.fillHeight: true
                     spacing: 14
-                    Text { text: "Occhio"; color: ed.s.ink; font { family: ed.s.sansFamily; pixelSize: 18; weight: Font.Bold } }
+                    Text { text: tr.t("Occhio"); color: ed.s.ink; font { family: ed.s.sansFamily; pixelSize: 18; weight: Font.Bold } }
                     Item {
                         Layout.fillWidth: true; Layout.fillHeight: true
                         PaintGrid { which: "eye"; nc: ed.s.eyeCols; nr: ed.s.eyeRows
@@ -145,22 +145,22 @@ Rectangle {
                     }
                     RowLayout {
                         spacing: 8
-                        IconButton { text: "Specchia"; size: 34; tint: ed.s.ink; fill: ed.s.dark ? "#2a2f36" : "#eef1f4"; onClicked: ed.mirrorEye() }
-                        IconButton { text: "Riempi"; size: 34; tint: ed.s.ink; fill: ed.s.dark ? "#2a2f36" : "#eef1f4"; onClicked: ed.fill("eye", ed.brush) }
-                        IconButton { text: "Pulisci"; size: 34; tint: ed.s.ink; fill: ed.s.dark ? "#2a2f36" : "#eef1f4"; onClicked: ed.fill("eye", 0) }
+                        IconButton { text: tr.t("Specchia"); size: 34; tint: ed.s.ink; fill: ed.s.dark ? "#2a2f36" : "#eef1f4"; onClicked: ed.mirrorEye() }
+                        IconButton { text: tr.t("Riempi"); size: 34; tint: ed.s.ink; fill: ed.s.dark ? "#2a2f36" : "#eef1f4"; onClicked: ed.fill("eye", ed.brush) }
+                        IconButton { text: tr.t("Pulisci"); size: 34; tint: ed.s.ink; fill: ed.s.dark ? "#2a2f36" : "#eef1f4"; onClicked: ed.fill("eye", 0) }
                     }
                 }
                 // bocca + anteprima
                 ColumnLayout {
                     Layout.preferredWidth: 1; Layout.fillWidth: true; Layout.fillHeight: true
                     spacing: 14
-                    Text { text: "Bocca"; color: ed.s.ink; font { family: ed.s.sansFamily; pixelSize: 18; weight: Font.Bold } }
+                    Text { text: tr.t("Bocca"); color: ed.s.ink; font { family: ed.s.sansFamily; pixelSize: 18; weight: Font.Bold } }
                     PaintGrid { which: "mouth"; nc: ed.s.mouthCols; nr: ed.s.mouthRows; Layout.fillWidth: true; Layout.leftMargin: 12; Layout.rightMargin: 12 }
                     RowLayout {
                         spacing: 8
-                        IconButton { text: "Pulisci"; size: 34; tint: ed.s.ink; fill: ed.s.dark ? "#2a2f36" : "#eef1f4"; onClicked: ed.fill("mouth", 0) }
+                        IconButton { text: tr.t("Pulisci"); size: 34; tint: ed.s.ink; fill: ed.s.dark ? "#2a2f36" : "#eef1f4"; onClicked: ed.fill("mouth", 0) }
                     }
-                    Text { text: "Anteprima"; color: ed.s.ink; font { family: ed.s.sansFamily; pixelSize: 18; weight: Font.Bold } Layout.topMargin: 8 }
+                    Text { text: tr.t("Anteprima"); color: ed.s.ink; font { family: ed.s.sansFamily; pixelSize: 18; weight: Font.Bold } Layout.topMargin: 8 }
                     Rectangle {
                         Layout.fillWidth: true; Layout.fillHeight: true
                         radius: 24; color: ed.s.glass

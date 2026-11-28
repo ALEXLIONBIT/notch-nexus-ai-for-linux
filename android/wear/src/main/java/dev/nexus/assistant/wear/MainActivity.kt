@@ -112,9 +112,9 @@ class MainActivity : ComponentActivity() {
         val p = runCatching { Provider.from(org.json.JSONObject(json)) }.getOrNull()?.takeIf { it.baseUrl.isNotBlank() } ?: return
         Core.scope.launch {
             val host = android.net.Uri.parse(p.baseUrl).host ?: p.baseUrl
-            if (Core.confirm("Usare il cervello \"${p.name}\" (${p.model}) su $host?", always = true)) {
+            if (Core.confirm(tr("Usare il cervello \"{}\" ({}) su {}?", p.name, p.model, host), always = true)) {
                 Prefs.upsert(p, true); Prefs.ownActive = true; Prefs.save()
-                Core.detail = "Cervello: ${p.name}"
+                Core.detail = tr("Cervello: {}", p.name)
             }
         }
     }
@@ -157,7 +157,7 @@ private fun App() {
     val dictation = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         Core.onDictation(r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull())
     }
-    LaunchedEffect(Unit) { Core.systemDictation = { runCatching { dictation.launch(Core.dictationIntent()) }.onFailure { Core.state = "error"; Core.detail = "Dettatura non disponibile" } } }
+    LaunchedEffect(Unit) { Core.systemDictation = { runCatching { dictation.launch(Core.dictationIntent()) }.onFailure { Core.state = "error"; Core.detail = tr("Dettatura non disponibile") } } }
     LaunchedEffect(Core.torch) { act.setTorch(Core.torch) }
     val busyNow = Core.state in setOf("listening", "thinking", "acting", "speaking") || Core.confirmText.isNotEmpty()
     LaunchedEffect(busyNow) { act.keepAwake(busyNow) }
@@ -199,9 +199,9 @@ private fun Home(onChat: () -> Unit, onSettings: () -> Unit) {
             }
             Spacer(Modifier.height(6.dp))
             val line = when {
-                Prefs.providers.isEmpty() -> "Apri NEXUS sul telefono per collegarmi"
+                Prefs.providers.isEmpty() -> tr("Apri NEXUS sul telefono per collegarmi")
                 Core.state == "idle" && Core.reply.isBlank() && Prefs.active()?.let { Ts.isTailnet(android.net.Uri.parse(it.baseUrl).host ?: "") } == true &&
-                    Ts.state != "Running" -> "Il cervello è su Tailscale: ⚙ → Tailscale per collegarmi"
+                    Ts.state != "Running" -> tr("Il cervello è su Tailscale: ⚙ → Tailscale per collegarmi")
                 Core.state == "listening" && Core.transcript.isNotBlank() -> Core.transcript
                 Core.sayText.isNotBlank() && Core.state == "speaking" -> Core.sayText
                 Core.reply.isNotBlank() && Core.state == "idle" -> Core.reply
@@ -211,13 +211,13 @@ private fun Home(onChat: () -> Unit, onSettings: () -> Unit) {
                 maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 14.sp, modifier = Modifier.fillMaxWidth(0.9f).height(44.dp)
                     .clickable(enabled = Core.reply.isNotBlank()) { onChat() })
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SmallRound(Icons.Filled.Forum, "Conversazione", onChat)
+                SmallRound(Icons.Filled.Forum, tr("Conversazione"), onChat)
                 Button(onClick = { if (busy) Core.stopAll() else act.startListening() }, modifier = Modifier.size(52.dp),
                     colors = ButtonDefaults.buttonColors(backgroundColor = if (busy) Red else Look.led)) {
-                    Icon(if (busy) Icons.Filled.Stop else Icons.Filled.Mic, if (busy) "Ferma" else "Parla",
+                    Icon(if (busy) Icons.Filled.Stop else Icons.Filled.Mic, if (busy) tr("Ferma") else tr("Parla"),
                         tint = Color(0xFF0B1015), modifier = Modifier.size(26.dp))
                 }
-                SmallRound(Icons.Filled.Settings, "Impostazioni", onSettings)
+                SmallRound(Icons.Filled.Settings, tr("Impostazioni"), onSettings)
             }
             Spacer(Modifier.height(4.dp))
         }
@@ -237,8 +237,8 @@ private fun ConfirmOverlay() {
             Text(Core.confirmText, color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 5)
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Button({ Core.answerConfirm(false) }, colors = ButtonDefaults.secondaryButtonColors()) { Icon(Icons.Filled.Close, "No") }
-                Button({ Core.answerConfirm(true) }, colors = ButtonDefaults.buttonColors(backgroundColor = Look.led)) { Icon(Icons.Filled.Check, "Sì", tint = Color.Black) }
+                Button({ Core.answerConfirm(false) }, colors = ButtonDefaults.secondaryButtonColors()) { Icon(Icons.Filled.Close, tr("No")) }
+                Button({ Core.answerConfirm(true) }, colors = ButtonDefaults.buttonColors(backgroundColor = Look.led)) { Icon(Icons.Filled.Check, tr("Sì"), tint = Color.Black) }
             }
         }
     }
@@ -265,8 +265,8 @@ private fun ChatScreen(onList: () -> Unit) {
     LaunchedEffect(Core.chat.size) { if (Core.chat.isNotEmpty()) st.animateScrollToItem(Core.chat.size) }
     Scaffold(timeText = { TimeText() }, positionIndicator = { PositionIndicator(st) }) {
         ScalingLazyColumn(state = st, modifier = Modifier.fillMaxSize()) {
-            item { ListHeader { Text(Core.chatTitle.ifBlank { "Conversazione" }, maxLines = 2, textAlign = TextAlign.Center) } }
-            if (Core.chat.isEmpty()) item { Text("Ancora niente. Tocca il microfono e chiedimi qualcosa.", color = Color.Gray, fontSize = 12.sp, textAlign = TextAlign.Center) }
+            item { ListHeader { Text(Core.chatTitle.ifBlank { tr("Conversazione") }, maxLines = 2, textAlign = TextAlign.Center) } }
+            if (Core.chat.isEmpty()) item { Text(tr("Ancora niente. Tocca il microfono e chiedimi qualcosa."), color = Color.Gray, fontSize = 12.sp, textAlign = TextAlign.Center) }
             items(Core.chat) { m ->
                 Box(Modifier.fillMaxWidth(), contentAlignment = if (m.fromUser) Alignment.CenterEnd else Alignment.CenterStart) {
                     Text(m.text, color = if (m.fromUser) Color(0xFF0B1015) else Color.White, fontSize = 13.sp,
@@ -275,14 +275,14 @@ private fun ChatScreen(onList: () -> Unit) {
                 }
             }
             item {
-                Chip(onClick = { Core.listen() }, label = { Text("Parla") }, icon = { Icon(Icons.Filled.Mic, "Parla") },
+                Chip(onClick = { Core.listen() }, label = { Text(tr("Parla")) }, icon = { Icon(Icons.Filled.Mic, tr("Parla")) },
                     colors = ChipDefaults.primaryChipColors(backgroundColor = Look.led, contentColor = Color.Black), modifier = Modifier.fillMaxWidth())
             }
             item {
-                Chip(onClick = type, label = { Text("Scrivi") }, colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
+                Chip(onClick = type, label = { Text(tr("Scrivi")) }, colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
             }
             item {
-                Chip(onClick = onList, label = { Text("Chat salvate") }, secondaryLabel = { Text("Rivedi, cerca, nuova") },
+                Chip(onClick = onList, label = { Text(tr("Chat salvate")) }, secondaryLabel = { Text(tr("Rivedi, cerca, nuova")) },
                     colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
             }
         }
@@ -301,18 +301,18 @@ private fun ChatsListScreen(onOpen: () -> Unit) {
     val st = rememberScalingLazyListState()
     Scaffold(timeText = { TimeText() }, positionIndicator = { PositionIndicator(st) }) {
         ScalingLazyColumn(state = st, modifier = Modifier.fillMaxSize()) {
-            item { ListHeader { Text("Chat salvate") } }
+            item { ListHeader { Text(tr("Chat salvate")) } }
             item {
-                Chip(onClick = { Core.newChat(); onOpen() }, label = { Text("Nuova chat") },
+                Chip(onClick = { Core.newChat(); onOpen() }, label = { Text(tr("Nuova chat")) },
                     colors = ChipDefaults.primaryChipColors(backgroundColor = Look.led, contentColor = Color.Black), modifier = Modifier.fillMaxWidth())
             }
             item {
-                Chip(onClick = { if (q.isBlank()) search() else q = "" }, label = { Text(if (q.isBlank()) "Cerca" else "Cerca: $q") },
-                    secondaryLabel = { if (q.isNotBlank()) Text("Tocca per vedere tutte") },
+                Chip(onClick = { if (q.isBlank()) search() else q = "" }, label = { Text(if (q.isBlank()) tr("Cerca") else tr("Cerca: {}", q)) },
+                    secondaryLabel = { if (q.isNotBlank()) Text(tr("Tocca per vedere tutte")) },
                     colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
             }
             if (list.isEmpty()) item {
-                Text(if (q.isBlank()) "Ancora nessuna chat." else "Niente con “$q”", color = Color.Gray, fontSize = 12.sp, textAlign = TextAlign.Center)
+                Text(if (q.isBlank()) tr("Ancora nessuna chat.") else tr("Niente con “{}”", q), color = Color.Gray, fontSize = 12.sp, textAlign = TextAlign.Center)
             }
             items(list) { c ->
                 Chip(onClick = {
@@ -320,12 +320,12 @@ private fun ChatsListScreen(onOpen: () -> Unit) {
                         else { Core.openChat(c.id); onOpen() }
                     },
                     label = { Text(c.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    secondaryLabel = { Text(if (deleting) "Tocca per eliminare" else Chats.whenText(c.updated) + " · " + c.preview, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    secondaryLabel = { Text(if (deleting) tr("Tocca per eliminare") else Chats.whenText(c.updated) + " · " + c.preview, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     colors = if (deleting) ChipDefaults.chipColors(backgroundColor = Color(0xFF5A1E27)) else ChipDefaults.secondaryChipColors(),
                     modifier = Modifier.fillMaxWidth())
             }
             if (list.isNotEmpty()) item {
-                Chip(onClick = { deleting = !deleting }, label = { Text(if (deleting) "Fatto" else "Elimina chat") },
+                Chip(onClick = { deleting = !deleting }, label = { Text(if (deleting) tr("Fatto") else tr("Elimina chat")) },
                     colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
             }
         }
@@ -341,46 +341,46 @@ private fun SettingsScreen(onBrain: () -> Unit, onTailscale: () -> Unit, onAssis
     val bodyPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     Scaffold(timeText = { TimeText() }, positionIndicator = { PositionIndicator(st) }) {
         ScalingLazyColumn(state = st, modifier = Modifier.fillMaxSize()) {
-            item { ListHeader { Text("Impostazioni") } }
+            item { ListHeader { Text(tr("Impostazioni")) } }
             item {
                 val p = Prefs.active()
-                Chip(onClick = onBrain, label = { Text("Cervello") },
-                    secondaryLabel = { Text(p?.let { "${it.name} · ${it.model}" } ?: "Nessuno", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                Chip(onClick = onBrain, label = { Text(tr("Cervello")) },
+                    secondaryLabel = { Text(p?.let { "${it.name} · ${it.model}" } ?: tr("Nessuno"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     colors = ChipDefaults.primaryChipColors(backgroundColor = Look.led, contentColor = Color.Black), modifier = Modifier.fillMaxWidth())
             }
             item {
-                val last = if (Prefs.syncedAt > 0) "Ultima: " + SimpleDateFormat("d/M HH:mm", Locale.ITALIAN).format(Date(Prefs.syncedAt)) else "Mai ricevute"
-                Chip(onClick = { scope.launch { Sync.request(ctx) } }, label = { Text("Dal telefono") },
+                val last = if (Prefs.syncedAt > 0) tr("Ultima: ") + SimpleDateFormat("d/M HH:mm", L.locale).format(Date(Prefs.syncedAt)) else tr("Mai ricevute")
+                Chip(onClick = { scope.launch { Sync.request(ctx) } }, label = { Text(tr("Dal telefono")) },
                     secondaryLabel = { Text(Sync.status.ifBlank { last }, maxLines = 2) },
                     colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
             }
             item {
-                Chip(onClick = onTailscale, label = { Text("Tailscale") }, secondaryLabel = { Text(Ts.label, maxLines = 2) },
+                Chip(onClick = onTailscale, label = { Text(tr("Tailscale")) }, secondaryLabel = { Text(tr(Ts.label), maxLines = 2) },
                     colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
             }
             item {
                 var def by remember { mutableStateOf(Assist.isDefault(ctx)) }
                 LaunchedEffect(Unit) { while (true) { def = Assist.isDefault(ctx); delay(1500) } }
-                Chip(onClick = onAssist, label = { Text("Al posto di Gemini") },
-                    secondaryLabel = { Text(if (def) "NEXUS è l'assistente ✓" else "Tocca per mettere NEXUS", maxLines = 2) },
+                Chip(onClick = onAssist, label = { Text(tr("Al posto di Gemini")) },
+                    secondaryLabel = { Text(if (def) tr("NEXUS è l'assistente ✓") else tr("Tocca per mettere NEXUS"), maxLines = 2) },
                     colors = if (def) ChipDefaults.secondaryChipColors() else ChipDefaults.primaryChipColors(backgroundColor = Look.led, contentColor = Color.Black),
                     modifier = Modifier.fillMaxWidth())
             }
-            item { Toggle("Leggi a voce", Prefs.speak) { Prefs.speak = it; Prefs.save() } }
-            item { Toggle("Ascolta all'apertura", Prefs.listenOnOpen) { Prefs.listenOnOpen = it; Prefs.save() } }
-            item { Toggle("Riascolta se chiede", Prefs.autoListen) { Prefs.autoListen = it; Prefs.save() } }
-            item { Toggle("Automode", Prefs.autoMode) { Prefs.autoMode = it; Prefs.save() } }
+            item { Toggle(tr("Leggi a voce"), Prefs.speak) { Prefs.speak = it; Prefs.save() } }
+            item { Toggle(tr("Ascolta all'apertura"), Prefs.listenOnOpen) { Prefs.listenOnOpen = it; Prefs.save() } }
+            item { Toggle(tr("Riascolta se chiede"), Prefs.autoListen) { Prefs.autoListen = it; Prefs.save() } }
+            item { Toggle(tr("Automode"), Prefs.autoMode) { Prefs.autoMode = it; Prefs.save() } }
             item {
                 Chip(onClick = {
                     val i = (THEMES.indexOfFirst { it.key == Prefs.theme } + 1) % THEMES.size
                     Look.applyTheme(THEMES[i].key)
-                }, label = { Text("Tema") }, secondaryLabel = { Text(Look.theme.name) },
+                }, label = { Text(tr("Tema")) }, secondaryLabel = { Text(Look.theme.name) },
                     colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
             }
             item {
                 val ok = ctx.checkSelfPermission(Manifest.permission.BODY_SENSORS) == PackageManager.PERMISSION_GRANTED
-                Chip(onClick = { bodyPerm.launch(Manifest.permission.BODY_SENSORS) }, label = { Text("Battito cardiaco") },
-                    secondaryLabel = { Text(if (ok) "Permesso dato" else "Tocca per dare il permesso") },
+                Chip(onClick = { bodyPerm.launch(Manifest.permission.BODY_SENSORS) }, label = { Text(tr("Battito cardiaco")) },
+                    secondaryLabel = { Text(if (ok) tr("Permesso dato") else tr("Tocca per dare il permesso")) },
                     colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
             }
             item {
@@ -389,13 +389,13 @@ private fun SettingsScreen(onBrain: () -> Unit, onTailscale: () -> Unit, onAssis
                         runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                             android.net.Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     scope.launch { Update.check(ctx) }
-                }, label = { Text("Aggiornamenti") },
-                    secondaryLabel = { Text(Update.status.ifBlank { "Tocca per controllare" }, maxLines = 2) },
+                }, label = { Text(tr("Aggiornamenti")) },
+                    secondaryLabel = { Text(Update.status.ifBlank { tr("Tocca per controllare") }, maxLines = 2) },
                     colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
             }
             item {
                 val v = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""
-                Text("NEXUS per Wear OS $v", color = Color.Gray, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+                Text(tr("NEXUS per Wear OS {}", v), color = Color.Gray, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
             }
         }
     }
@@ -404,7 +404,7 @@ private fun SettingsScreen(onBrain: () -> Unit, onTailscale: () -> Unit, onAssis
 @Composable
 private fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) =
     ToggleChip(checked = on, onCheckedChange = onChange, label = { Text(label) },
-        toggleControl = { Icon(ToggleChipDefaults.switchIcon(on), if (on) "Acceso" else "Spento") },
+        toggleControl = { Icon(ToggleChipDefaults.switchIcon(on), if (on) tr("Acceso") else tr("Spento")) },
         modifier = Modifier.fillMaxWidth())
 
 // ====================================================================== ASSISTENTE
@@ -420,25 +420,25 @@ private fun AssistScreen() {
     }
     Scaffold(timeText = { TimeText() }, positionIndicator = { PositionIndicator(st) }) {
         ScalingLazyColumn(state = st, modifier = Modifier.fillMaxSize()) {
-            item { ListHeader { Text("Al posto di Gemini") } }
+            item { ListHeader { Text(tr("Al posto di Gemini")) } }
             item {
-                Text(if (def) "NEXUS è l'assistente dell'orologio ✓"
-                     else "Rendi NEXUS l'assistente dell'orologio: si apre e ti ascolta quando tieni premuto il tasto.",
+                Text(if (def) tr("NEXUS è l'assistente dell'orologio ✓")
+                     else tr("Rendi NEXUS l'assistente dell'orologio: si apre e ti ascolta quando tieni premuto il tasto."),
                     color = if (def) Look.led else Color.White, fontSize = 13.sp, textAlign = TextAlign.Center)
             }
             if (!def) item {
                 Chip(onClick = {
                     val i = Assist.requestIntent(ctx)
                     if (i != null) runCatching { role.launch(i) }.onFailure { Assist.openSettings(ctx) } else Assist.openSettings(ctx)
-                }, label = { Text("Metti NEXUS") }, secondaryLabel = { Text("Scegli NEXUS come assistente") },
+                }, label = { Text(tr("Metti NEXUS")) }, secondaryLabel = { Text(tr("Scegli NEXUS come assistente")) },
                     colors = ChipDefaults.primaryChipColors(backgroundColor = Look.led, contentColor = Color.Black), modifier = Modifier.fillMaxWidth())
             }
             item {
-                Text("Sul tasto: Impostazioni → Funzioni avanzate → Personalizza tasti → Tieni premuto → Assistente vocale.",
+                Text(tr("Sul tasto: Impostazioni → Funzioni avanzate → Personalizza tasti → Tieni premuto → Assistente vocale."),
                     color = Color.Gray, fontSize = 11.sp, textAlign = TextAlign.Center)
             }
             item {
-                Chip(onClick = { Assist.openSettings(ctx) }, label = { Text("Apri impostazioni") },
+                Chip(onClick = { Assist.openSettings(ctx) }, label = { Text(tr("Apri impostazioni")) },
                     colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
             }
         }
@@ -453,36 +453,36 @@ private fun TailscaleScreen() {
     LaunchedEffect(Unit) { if (Prefs.tailscale && Ts.state == "Spento") Ts.start(ctx, "nexus-orologio") }
     Scaffold(timeText = { TimeText() }, positionIndicator = { PositionIndicator(st) }) {
         ScalingLazyColumn(state = st, modifier = Modifier.fillMaxSize()) {
-            item { ListHeader { Text("Tailscale") } }
+            item { ListHeader { Text(tr("Tailscale")) } }
             item {
                 Text(if (Ts.state == "Running") "Collegato come ${Ts.name.substringBefore('.').ifBlank { "nexus-orologio" }}\n${Ts.ip}"
-                     else "Collega l'orologio alla tua rete Tailscale: raggiunge il tuo PC anche fuori casa, senza telefono.",
+                     else tr("Collega l'orologio alla tua rete Tailscale: raggiunge il tuo PC anche fuori casa, senza telefono."),
                     color = Color(0xFFE8ECF0), fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 8.dp))
             }
             if (!Prefs.tailscale || Ts.state in setOf("Spento", "Errore")) item {
-                Chip(onClick = { TsLogin.begin(ctx) }, label = { Text("Collega") }, secondaryLabel = { if (Ts.state == "Errore") Text(Ts.error.take(80), maxLines = 3) },
+                Chip(onClick = { TsLogin.begin(ctx) }, label = { Text(tr("Collega")) }, secondaryLabel = { if (Ts.state == "Errore") Text(Ts.error.take(80), maxLines = 3) },
                     colors = ChipDefaults.primaryChipColors(backgroundColor = Look.led, contentColor = Color.Black), modifier = Modifier.fillMaxWidth())
             }
             if (Ts.state == "Starting" || Ts.state == "NoState" || (Ts.state == "NeedsLogin" && Ts.authUrl.isBlank())) item {
-                Text("Mi collego…" + if (Ts.log.isNotBlank()) "\n" + Ts.log.substringAfter(' ').take(70) else "",
+                Text(tr("Mi collego…") + if (Ts.log.isNotBlank()) "\n" + Ts.log.substringAfter(' ').take(70) else "",
                     color = Color.Gray, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 3)
             }
             if (Ts.state == "NeedsLogin" && Ts.authUrl.isNotBlank()) {
                 item {
-                    Chip(onClick = { TsLogin.openOnPhone(ctx, Ts.authUrl) }, label = { Text("Apri sul telefono") },
-                        secondaryLabel = { Text("Approva il login lì") },
+                    Chip(onClick = { TsLogin.openOnPhone(ctx, Ts.authUrl) }, label = { Text(tr("Apri sul telefono")) },
+                        secondaryLabel = { Text(tr("Approva il login lì")) },
                         colors = ChipDefaults.primaryChipColors(backgroundColor = Look.led, contentColor = Color.Black), modifier = Modifier.fillMaxWidth())
                 }
                 item {
                     val bmp = remember(Ts.authUrl) { TsLogin.qr(Ts.authUrl) }
-                    androidx.compose.foundation.Image(bmp.asImageBitmap(), "QR per il login",
+                    androidx.compose.foundation.Image(bmp.asImageBitmap(), tr("QR per il login"),
                         modifier = Modifier.size(150.dp).clip(RoundedCornerShape(10.dp)))
                 }
-                item { Text("Oppure inquadra il QR", color = Color.Gray, fontSize = 11.sp) }
+                item { Text(tr("Oppure inquadra il QR"), color = Color.Gray, fontSize = 11.sp) }
             }
-            if (Ts.state == "NeedsMachineAuth") item { Text("Approva il dispositivo nella console di Tailscale.", color = Color.Gray, fontSize = 12.sp, textAlign = TextAlign.Center) }
+            if (Ts.state == "NeedsMachineAuth") item { Text(tr("Approva il dispositivo nella console di Tailscale."), color = Color.Gray, fontSize = 12.sp, textAlign = TextAlign.Center) }
             if (Ts.state == "Running") item {
-                Chip(onClick = { Ts.logout(); Prefs.tailscale = false; Prefs.save() }, label = { Text("Scollega") },
+                Chip(onClick = { Ts.logout(); Prefs.tailscale = false; Prefs.save() }, label = { Text(tr("Scollega")) },
                     colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
             }
         }
@@ -495,7 +495,7 @@ private fun BrainScreen(onManual: () -> Unit, onDevice: () -> Unit) {
     val st = rememberScalingLazyListState()
     Scaffold(timeText = { TimeText() }, positionIndicator = { PositionIndicator(st) }) {
         ScalingLazyColumn(state = st, modifier = Modifier.fillMaxSize()) {
-            item { ListHeader { Text("Cervello") } }
+            item { ListHeader { Text(tr("Cervello")) } }
             items(Prefs.providers) { p ->
                 val on = Prefs.active()?.id == p.id
                 Chip(onClick = { Prefs.activeProvider = p.id; Prefs.ownActive = true; Prefs.save() },
@@ -505,15 +505,15 @@ private fun BrainScreen(onManual: () -> Unit, onDevice: () -> Unit) {
                     modifier = Modifier.fillMaxWidth())
             }
             if (Prefs.providers.isEmpty()) item {
-                Text("Nessun cervello. Il modo più comodo: apri NEXUS sul telefono, li manda da solo.", color = Color.Gray,
+                Text(tr("Nessun cervello. Il modo più comodo: apri NEXUS sul telefono, li manda da solo."), color = Color.Gray,
                     fontSize = 12.sp, textAlign = TextAlign.Center)
             }
             item {
-                Chip(onClick = onDevice, label = { Text("Modelli sull'orologio") },
-                    secondaryLabel = { Text("Girano qui, anche senza internet") },
+                Chip(onClick = onDevice, label = { Text(tr("Modelli sull'orologio")) },
+                    secondaryLabel = { Text(tr("Girano qui, anche senza internet")) },
                     colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
             }
-            item { Chip(onClick = onManual, label = { Text("Aggiungi a mano") }, colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth()) }
+            item { Chip(onClick = onManual, label = { Text(tr("Aggiungi a mano")) }, colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth()) }
         }
     }
 }
@@ -529,40 +529,40 @@ private fun DeviceModelsScreen() {
     val search = rememberTextInput("Cerca un modello") { q -> scope.launch { DeviceBrain.search(q) } }
     Scaffold(timeText = { TimeText() }, positionIndicator = { PositionIndicator(st) }) {
         ScalingLazyColumn(state = st, modifier = Modifier.fillMaxSize()) {
-            item { ListHeader { Text("Sull'orologio") } }
+            item { ListHeader { Text(tr("Sull'orologio")) } }
             item {
-                Text("RAM ${"%.1f".format(LL.ramMb(ctx) / 1024f)} GB. I modelli piccoli rispondono in pochi secondi e consumano batteria.",
+                Text(tr("RAM {} GB. I modelli piccoli rispondono in pochi secondi e consumano batteria.", "%.1f".format(LL.ramMb(ctx) / 1024f)),
                     color = Color.Gray, fontSize = 11.sp, textAlign = TextAlign.Center)
             }
             if (DeviceBrain.status.isNotBlank()) item {
-                Text(DeviceBrain.status, color = if (DeviceBrain.status.startsWith("Errore")) Color(0xFFFF5A6E) else Look.led,
+                Text(DeviceBrain.status, color = if (DeviceBrain.status.startsWith(tr("Errore"))) Color(0xFFFF5A6E) else Look.led,
                     fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 3)
             }
             if (DeviceBrain.busy && DeviceBrain.pct >= 0) item {
-                Chip(onClick = { DeviceBrain.cancel() }, label = { Text("Annulla") }, colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
+                Chip(onClick = { DeviceBrain.cancel() }, label = { Text(tr("Annulla")) }, colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
             }
             items(DeviceBrain.installed) { f ->
                 val on = DeviceBrain.inUse(f)
                 Chip(onClick = { if (on) DeviceBrain.delete(ctx, f) else DeviceBrain.use(f) },
                     label = { Text(DeviceBrain.pretty(f), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    secondaryLabel = { Text(if (on) "In uso · tocca per eliminare" else "Tocca per usarlo") },
+                    secondaryLabel = { Text(if (on) tr("In uso · tocca per eliminare") else tr("Tocca per usarlo")) },
                     colors = if (on) ChipDefaults.primaryChipColors(backgroundColor = Look.led, contentColor = Color.Black) else ChipDefaults.secondaryChipColors(),
                     modifier = Modifier.fillMaxWidth())
             }
-            item { ListHeader { Text("Consigliati") } }
+            item { ListHeader { Text(tr("Consigliati")) } }
             items(LL.CATALOG.filter { it.watch && it.file !in DeviceBrain.installed }) { m ->
                 val ok = LL.fits(ctx, m.sizeMb)
                 Chip(onClick = { if (ok && !DeviceBrain.busy) scope.launch { DeviceBrain.download(ctx, m.repo, m.file) } },
-                    label = { Text("${m.name} · ${m.sizeMb} MB", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    secondaryLabel = { Text(if (ok) m.note else "Troppo grande per questo orologio", maxLines = 2) },
+                    label = { Text(tr("{} · {} MB", m.name, m.sizeMb), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    secondaryLabel = { Text(if (ok) m.note else tr("Troppo grande per questo orologio"), maxLines = 2) },
                     enabled = ok, colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
             }
-            item { Chip(onClick = { search() }, label = { Text("Cerca su Hugging Face") }, colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth()) }
+            item { Chip(onClick = { search() }, label = { Text(tr("Cerca su Hugging Face")) }, colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth()) }
             items(DeviceBrain.results) { r ->
                 val ok = LL.fits(ctx, r.sizeMb)
                 Chip(onClick = { if (ok && !DeviceBrain.busy) scope.launch { DeviceBrain.download(ctx, r.repo, r.file) } },
                     label = { Text(r.repo.substringAfter('/'), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    secondaryLabel = { Text("${r.sizeMb} MB" + if (!ok) " · troppo grande" else "") },
+                    secondaryLabel = { Text(tr("{} MB", r.sizeMb) + if (!ok) tr(" · troppo grande") else "") },
                     enabled = ok, colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
             }
         }
@@ -584,25 +584,25 @@ private fun ManualScreen(onDone: () -> Unit) {
     fun draft() = Provider(name = preset.label.substringBefore(" ("), preset = preset.key, kind = preset.kind, baseUrl = url, apiKey = key, model = model)
     Scaffold(timeText = { TimeText() }, positionIndicator = { PositionIndicator(st) }) {
         ScalingLazyColumn(state = st, modifier = Modifier.fillMaxSize()) {
-            item { ListHeader { Text("Nuovo cervello") } }
+            item { ListHeader { Text(tr("Nuovo cervello")) } }
             item {
                 Chip(onClick = {
                     preset = PRESETS[(PRESETS.indexOf(preset) + 1) % PRESETS.size]; url = preset.baseUrl; model = preset.model
-                }, label = { Text("Tipo") }, secondaryLabel = { Text(preset.label, maxLines = 2) },
+                }, label = { Text(tr("Tipo")) }, secondaryLabel = { Text(preset.label, maxLines = 2) },
                     colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
             }
-            item { Chip(onClick = inUrl, label = { Text("Indirizzo") }, secondaryLabel = { Text(url.ifBlank { "—" }, maxLines = 1) }, colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth()) }
-            if (preset.needsKey) item { Chip(onClick = inKey, label = { Text("Chiave API") }, secondaryLabel = { Text(if (key.isBlank()) "—" else "••••" + key.takeLast(4)) }, colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth()) }
-            item { Chip(onClick = inModel, label = { Text("Modello") }, secondaryLabel = { Text(model.ifBlank { "—" }, maxLines = 1) }, colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth()) }
+            item { Chip(onClick = inUrl, label = { Text(tr("Indirizzo")) }, secondaryLabel = { Text(url.ifBlank { "—" }, maxLines = 1) }, colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth()) }
+            if (preset.needsKey) item { Chip(onClick = inKey, label = { Text(tr("Chiave API")) }, secondaryLabel = { Text(if (key.isBlank()) "—" else "••••" + key.takeLast(4)) }, colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth()) }
+            item { Chip(onClick = inModel, label = { Text(tr("Modello")) }, secondaryLabel = { Text(model.ifBlank { "—" }, maxLines = 1) }, colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth()) }
             item {
                 Chip(onClick = {
-                    msg = "Provo…"
-                    scope.launch { runCatching { Llm.models(draft()) }.onSuccess { msg = "Connesso: ${it.size} modelli" }.onFailure { msg = "Errore: ${it.message?.take(60)}" } }
-                }, label = { Text("Prova") }, secondaryLabel = { if (msg.isNotBlank()) Text(msg, maxLines = 2) },
+                    msg = tr("Provo…")
+                    scope.launch { runCatching { Llm.models(draft()) }.onSuccess { msg = tr("Connesso: {} modelli", it.size) }.onFailure { msg = tr("Errore: {}", it.message?.take(60)) } }
+                }, label = { Text(tr("Prova")) }, secondaryLabel = { if (msg.isNotBlank()) Text(msg, maxLines = 2) },
                     colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
             }
             item {
-                Chip(onClick = { Prefs.upsert(draft(), true); Prefs.ownActive = true; Prefs.save(); onDone() }, label = { Text("Salva e usa") },
+                Chip(onClick = { Prefs.upsert(draft(), true); Prefs.ownActive = true; Prefs.save(); onDone() }, label = { Text(tr("Salva e usa")) },
                     colors = ChipDefaults.primaryChipColors(backgroundColor = Look.led, contentColor = Color.Black), modifier = Modifier.fillMaxWidth())
             }
         }

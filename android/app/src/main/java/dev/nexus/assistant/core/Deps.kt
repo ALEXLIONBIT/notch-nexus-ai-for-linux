@@ -112,13 +112,13 @@ object Deps {
         val who = p.name.ifBlank { "PC" }
         val nx = pc.optJSONObject("nexus") ?: JSONObject()
         val behind = nx.optInt("behind")
-        out += DepItem("pc-nexus-$base", "NEXUS su $who", nx.optString("version").ifBlank { nx.optString("current") },
-            if (behind > 0) "nuova versione" else "", if (behind > 0) "update" else "ok",
-            if (behind > 0) "Si aggiorna dal PC: Personalizza → Aggiornamenti" else "")
+        out += DepItem("pc-nexus-$base", tr("NEXUS su {}", who), nx.optString("version").ifBlank { nx.optString("current") },
+            if (behind > 0) tr("nuova versione") else "", if (behind > 0) "update" else "ok",
+            if (behind > 0) tr("Si aggiorna dal PC: Personalizza → Aggiornamenti") else "")
         val deps = pc.optJSONObject("deps") ?: JSONObject()
         val arr = deps.optJSONArray("items") ?: JSONArray()
         if (arr.length() == 0 && deps.optBoolean("checking"))
-            out += DepItem("pc-wait-$base", "$who: controllo in corso…", state = "info", note = "Riprova tra poco")
+            out += DepItem("pc-wait-$base", tr("{}: controllo in corso…", who), state = "info", note = tr("Riprova tra poco"))
         for (i in 0 until arr.length()) {
             val d = arr.getJSONObject(i)
             val id = d.optString("id")
@@ -126,7 +126,7 @@ object Deps {
             val remote = id == "models" && d.optString("action").let { it.isNotBlank() && it != "null" }
             var note = d.optString("note")
             if (deps.optString("working") == id && deps.optString("text").isNotBlank()) note = deps.optString("text")
-            if (state == "update" && !remote) note = (if (note.isBlank()) "" else "$note · ") + "si aggiorna dal PC"
+            if (state == "update" && !remote) note = (if (note.isBlank()) "" else "$note · ") + tr("si aggiorna dal PC")
             val ms = d.optJSONArray("models")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
             out += DepItem("pc-$id-$base", "${d.optString("name")} ($who)", d.optString("current"), d.optString("latest"),
                 state, note, if (remote) "pc_models" else null, base, p.apiKey, ms)
@@ -140,12 +140,12 @@ object Deps {
         val out = mutableListOf<DepItem>()
         val v = runCatching { JSONObject(get("$base/api/version", p.apiKey)).optString("version") }.getOrNull()
         if (v == null) {
-            out += DepItem("ollama-$base", "Ollama ($who)", state = "error", note = "Non risponde: il PC è acceso e collegato?")
+            out += DepItem("ollama-$base", tr("Ollama ({})", who), state = "error", note = tr("Non risponde: il PC è acceso e collegato?"))
             return@coroutineScope out
         }
         out += if (latestOllama.isNotBlank() && newer(latestOllama, v))
-            DepItem("ollama-$base", "Ollama ($who)", v, latestOllama, "update", "Si aggiorna sul PC dove gira Ollama")
-        else DepItem("ollama-$base", "Ollama ($who)", v)
+            DepItem("ollama-$base", tr("Ollama ({})", who), v, latestOllama, "update", tr("Si aggiorna sul PC dove gira Ollama"))
+        else DepItem("ollama-$base", tr("Ollama ({})", who), v)
         val tags = runCatching { JSONObject(get("$base/api/tags", p.apiKey)).getJSONArray("models") }.getOrNull()
         if (tags != null) {
             val list = (0 until tags.length()).map { tags.getJSONObject(it) }
@@ -155,8 +155,8 @@ object Deps {
                     if (d != null && d != m.optString("digest")) m.getString("name").removeSuffix(":latest") else null
                 }
             }.awaitAll().filterNotNull()
-            out += if (old.isEmpty()) DepItem("models-$base", "Modelli ($who)", "${list.size} installati")
-            else DepItem("models-$base", "Modelli ($who)", "${list.size} installati", "${old.size} da aggiornare", "update",
+            out += if (old.isEmpty()) DepItem("models-$base", tr("Modelli ({})", who), tr("{} installati", list.size))
+            else DepItem("models-$base", tr("Modelli ({})", who), tr("{} installati", list.size), tr("{} da aggiornare", old.size), "update",
                 old.take(8).joinToString(", ") + if (old.size > 8) "…" else "", "direct_models", base, p.apiKey, old)
         }
         out
@@ -177,12 +177,12 @@ object Deps {
             val v = withTimeoutOrNull(8000) {
                 runCatching { Wearable.getMessageClient(ctx).sendRequest(n.id, WATCH_VERSION, ByteArray(0)).await().decodeToString() }.getOrNull()
             }
-            val name = "App dell'orologio (${n.displayName})"
+            val name = tr("App dell'orologio ({})", n.displayName)
             when {
                 v == null -> DepItem("watch-${n.id}", name, state = "info",
-                    note = "Non so che versione ha: sull'orologio apri NEXUS → Aggiornamenti", action = "watch", base = n.id)
+                    note = tr("Non so che versione ha: sull'orologio apri NEXUS → Aggiornamenti"), action = "watch", base = n.id)
                 latest.isNotBlank() && newer(latest, v) -> DepItem("watch-${n.id}", name, v, latest, "update",
-                    "La scarica l'orologio: conferma lì l'installazione", "watch", n.id)
+                    tr("La scarica l'orologio: conferma lì l'installazione"), "watch", n.id)
                 else -> DepItem("watch-${n.id}", name, v)
             }
         }
@@ -197,13 +197,13 @@ object Deps {
                     http.newCall(req("${item.base}/nexus/deps_apply", item.key)
                         .post("""{"id":"models"}""".toRequestBody("application/json".toMediaType())).build()).execute()
                         .use { if (!it.isSuccessful) error("il PC risponde HTTP ${it.code}") }
-                    progress = "Il PC sta scaricando i modelli…"
+                    progress = tr("Il PC sta scaricando i modelli…")
                     delay(2000)
                     while (true) {                       // il lavoro lo fa il PC: qui seguo l'avanzamento
                         val d = runCatching { JSONObject(get("${item.base}/nexus/status", item.key)).getJSONObject("deps") }.getOrNull()
                         if (d != null) {
                             if (d.optString("working").isEmpty()) {
-                                progress = d.optString("error").ifBlank { d.optString("text").ifBlank { "Fatto" } }
+                                progress = d.optString("error").ifBlank { d.optString("text").ifBlank { tr("Fatto") } }
                                 break
                             }
                             if (d.optString("text").isNotBlank()) progress = d.optString("text")
@@ -228,7 +228,7 @@ object Deps {
                             }
                         }
                     }
-                    progress = "Modelli aggiornati"
+                    progress = tr("Modelli aggiornati")
                 }
                 "watch" -> {
                     // apre NEXUS sull'orologio con nexus-wear://update: in primo piano può chiedere la conferma
@@ -242,11 +242,11 @@ object Deps {
                         }.isSuccess
                         if (!opened) Wearable.getMessageClient(ctx).sendMessage(n.id, WATCH_UPDATE, ByteArray(0)).await()
                     }
-                    progress = "Guarda l'orologio: scarica l'aggiornamento e ti chiede di confermare"
+                    progress = tr("Guarda l'orologio: scarica l'aggiornamento e ti chiede di confermare")
                 }
             }
         } catch (e: Exception) {
-            progress = "Non riuscito: ${e.message?.take(100)}"
+            progress = tr("Non riuscito: {}", e.message?.take(100))
         } finally { working = "" }
         if (item.action != "watch") { val msg = progress; check(ctx); progress = msg }
     }

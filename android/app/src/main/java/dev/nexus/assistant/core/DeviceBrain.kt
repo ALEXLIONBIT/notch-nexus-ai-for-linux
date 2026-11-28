@@ -25,7 +25,7 @@ object DeviceBrain {
 
     /** Diventa il cervello attivo (provider "Sul telefono"). */
     fun use(file: String) {
-        val p = Provider(id = ID, name = "Sul telefono", preset = "device", kind = "device", baseUrl = "", model = file)
+        val p = Provider(id = ID, name = tr("Sul telefono"), preset = "device", kind = "device", baseUrl = "", model = file)
         Prefs.providers = Prefs.providers.filter { it.id != ID } + p
         Prefs.activeProvider = ID
         
@@ -36,11 +36,11 @@ object DeviceBrain {
     fun inUse(file: String) = Prefs.activeProvider == ID && Prefs.providers.any { it.id == ID && it.model == file }
 
     suspend fun search(q: String) = withContext(Dispatchers.IO) {
-        busy = true; status = "Cerco…"
+        busy = true; status = tr("Cerco…")
         try {
             results = LocalLlm.search(q)
-            status = if (results.isEmpty()) "Niente trovato" else ""
-        } catch (e: Exception) { status = "Errore: ${e.message}" } finally { busy = false }
+            status = if (results.isEmpty()) tr("Niente trovato") else ""
+        } catch (e: Exception) { status = tr("Errore: {}", e.message) } finally { busy = false }
     }
 
     suspend fun download(ctx: Context, repo: String, file: String, thenUse: Boolean = true) = withContext(Dispatchers.IO) {
@@ -50,15 +50,15 @@ object DeviceBrain {
         try {
             LocalLlm.download(ctx, repo, file, { mb, tot ->
                 pct = if (tot > 0) mb * 100 / tot else -1
-                status = "Scarico ${pretty(name)}… $mb / $tot MB"
+                status = tr("Scarico {}… {} / {} MB", pretty(name), mb, tot)
             }, { stop })
             refresh(ctx)
-            status = "Provo il modello…"
+            status = tr("Provo il modello…")
             LocalLlm.load(ctx, name)          // controlla subito che parta su questo dispositivo
             if (thenUse) use(name)
-            status = "Pronto: ${pretty(name)}"
+            status = tr("Pronto: {}", pretty(name))
         } catch (e: Throwable) {
-            status = "Errore: ${e.message}"
+            status = tr("Errore: {}", e.message)
         } finally { busy = false; pct = -1 }
     }
 

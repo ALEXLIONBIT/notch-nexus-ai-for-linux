@@ -5,6 +5,8 @@ plugins {
 }
 
 android {
+    // scritte in inglese: lo stesso dizionario del PC (ui/qml/i18n/en.json)
+    sourceSets["main"].assets.srcDir(rootProject.file("../ui/qml/i18n"))
     namespace = "dev.nexus.assistant"
     compileSdk = 35
     ndkVersion = "29.0.14206865"   // serve per togliere i simboli di debug dalle librerie native
@@ -12,8 +14,8 @@ android {
         applicationId = "dev.nexus.assistant"
         minSdk = 28
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.9.0"
+        versionCode = 14
+        versionName = "0.10.0"
     }
     // firma delle release: ~/.android/nexus-release.keystore (fuori dal repo). Stessa chiave per telefono e orologio,
     // altrimenti gli aggiornamenti non si installano e l'orologio non riceve le impostazioni dal telefono.

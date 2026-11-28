@@ -52,7 +52,7 @@ object Core {
 
     /** Chiede conferma (in automode risponde sì da sola). */
     suspend fun confirm(question: String): Boolean {
-        if (Prefs.autoMode) { steps.add("Automode: procedo"); return true }
+        if (Prefs.autoMode) { steps.add(tr("Automode: procedo")); return true }
         val d = kotlinx.coroutines.CompletableDeferred<Boolean>()
         confirmWait = d; confirmText = question
         val ok = kotlinx.coroutines.withTimeoutOrNull(45_000) { d.await() } ?: false
@@ -118,7 +118,7 @@ object Core {
         app = ctx.applicationContext
         tts = TextToSpeech(app) { st ->
             ttsReady = st == TextToSpeech.SUCCESS
-            tts?.language = Locale.ITALIAN
+            tts?.language = L.locale
         }
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) { scope.launch { state = "speaking" } }
@@ -148,14 +148,14 @@ object Core {
         val comp = recognizerComponent()
         recognizer = if (comp != null) SpeechRecognizer.createSpeechRecognizer(app, comp) else SpeechRecognizer.createSpeechRecognizer(app)
         recognizer?.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(p: Bundle?) { state = "listening"; detail = "Ti ascolto"; transcript = "" }
+            override fun onReadyForSpeech(p: Bundle?) { state = "listening"; detail = tr("Ti ascolto"); transcript = "" }
             override fun onBeginningOfSpeech() { heardSpeech = true; lastPartialAt = System.currentTimeMillis() }
             override fun onRmsChanged(rms: Float) { level = ((rms + 2f) / 12f).coerceIn(0f, 1f) }
             override fun onBufferReceived(b: ByteArray?) {}
-            override fun onEndOfSpeech() { level = 0f; state = "thinking"; detail = "Ho capito" }
+            override fun onEndOfSpeech() { level = 0f; state = "thinking"; detail = tr("Ho capito") }
             override fun onError(err: Int) {
                 level = 0f
-                if (state == "listening" || state == "thinking") { state = "idle"; detail = if (err == SpeechRecognizer.ERROR_NO_MATCH || err == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) "Non ho sentito niente" else "Microfono non disponibile ($err)" }
+                if (state == "listening" || state == "thinking") { state = "idle"; detail = if (err == SpeechRecognizer.ERROR_NO_MATCH || err == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) tr("Non ho sentito niente") else tr("Microfono non disponibile ({})", err) }
             }
             override fun onPartialResults(b: Bundle?) {
                 b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let {
@@ -164,14 +164,14 @@ object Core {
             }
             override fun onResults(b: Bundle?) {
                 val text = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                if (text.isBlank()) { state = "idle"; detail = "Non ho sentito niente"; return }
+                if (text.isBlank()) { state = "idle"; detail = tr("Non ho sentito niente"); return }
                 ask(text)
             }
             override fun onEvent(t: Int, b: Bundle?) {}
         })
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "it-IT")
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, L.tag)
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 600L)
@@ -192,7 +192,7 @@ object Core {
     fun stopAll() {
         cancelled = true
         job?.cancel(); recognizer?.cancel(); stopSpeaking()
-        state = "idle"; detail = "Fermato"; level = 0f; sayText = ""
+        state = "idle"; detail = tr("Fermato"); level = 0f; sayText = ""
     }
 
     private fun stopSpeaking() { tts?.stop(); sayText = "" }
@@ -217,10 +217,10 @@ object Core {
 
     // ------------------------------------------------------------ cervello
     private fun systemPrompt(): String {
-        val now = SimpleDateFormat("EEEE d MMMM yyyy, HH:mm", Locale.ITALIAN).format(Date())
+        val now = SimpleDateFormat("EEEE d MMMM yyyy, HH:mm", L.locale).format(Date())
         val who = if (Prefs.userName.isNotBlank()) "di ${Prefs.userName}" else "dell'utente"
         return """Ti chiami ${Prefs.agentName.ifBlank { "Nexus" }}: sei un assistente robot futuristico che vive nel telefono Android $who.
-Parli SEMPRE in italiano. Le risposte vengono lette a voce: massimo 2 frasi brevi, niente elenchi, niente markdown, niente emoji.
+Parli SEMPRE in ${L.name}. Le risposte vengono lette a voce: massimo 2 frasi brevi, niente elenchi, niente markdown, niente emoji.
 Usa i tool per agire DAVVERO sul telefono invece di spiegare come fare. Non rispondere mai "non posso": trova un modo.
 - App: open_app. Siti: open_url, web_search, youtube. Sveglie e timer: set_alarm, set_timer.
 - Telefono: do_not_disturb, ringer, phone_brightness, auto_rotate, quick_setting (Wi-Fi, Bluetooth, aereo, hotspot…), flashlight, set_volume.
@@ -231,7 +231,7 @@ Usa i tool per agire DAVVERO sul telefono invece di spiegare come fare. Non risp
 - Messaggi e chiamate: send_sms, whatsapp, dial (prepari tu, l'utente preme invia/chiama).
 - Dentro le app: read_screen per sapere cosa c'è, poi tap_text o tap, type_text, scroll, system_button. Controlla con read_screen dopo.
 NON chiudere con domande di cortesia. Fai una domanda solo se ti manca un'informazione indispensabile.
-Non dire mai di aver fatto qualcosa se non hai chiamato il tool.${if (Prefs.personality.isNotBlank()) "\nPERSONALITÀ scelta dall'utente (segui questo stile, ma resta utile, onesto, breve e usa sempre i tool quando servono):\n" + Prefs.personality.take(1200) + "\n" else " "}Data e ora: $now."""
+Non dire mai di aver fatto qualcosa se non hai chiamato il tool.${if (Prefs.personality.isNotBlank()) "\nPERSONALITÀ scelta dall'utente (segui questo stile, ma resta utile, onesto, breve e usa sempre i tool quando servono):\n" + Prefs.personality.take(1200) + "\n" else " "}Data e ora: $now.${if (L.speech != "it") "\nIMPORTANT: always talk to the user in ${L.name}, never in Italian." else ""}"""
     }
 
     private val courtesy = Regex("(posso aiutarti|posso fare|serve altro|hai bisogno|desideri|preferisci|vuoi (che|altro|sapere|fare|provare)|cosa vuoi|altro\\?)", RegexOption.IGNORE_CASE)
@@ -248,10 +248,10 @@ Non dire mai di aver fatto qualcosa se non hai chiamato il tool.${if (Prefs.pers
         quickCommand(text)?.let { r -> chat.add(ChatLine(true, text)); chat.add(ChatLine(false, r)); reply = r; transcript = text; persist(); speak(r); return }
         transcript = text; reply = ""; steps.clear(); happy = false; lastImage = null
         chat.add(ChatLine(true, text))
-        state = "thinking"; detail = "Ci penso"
+        state = "thinking"; detail = tr("Ci penso")
         job = scope.launch {
             val r = try { runAgent(text) } catch (e: kotlinx.coroutines.CancellationException) { return@launch }
-                    catch (e: Exception) { state = "error"; "Non riesco a parlare con il cervello: ${e.message?.take(120)}" }
+                    catch (e: Exception) { state = "error"; tr("Non riesco a parlare con il cervello: {}", e.message?.take(120)) }
             reply = r
             chat.add(ChatLine(false, r, lastImage))
             persist()
@@ -270,11 +270,11 @@ Non dire mai di aver fatto qualcosa se non hai chiamato il tool.${if (Prefs.pers
             else -> return null
         }
         Prefs.save()
-        return if (Prefs.autoMode) "Automode attivo: faccio tutto senza chiederti conferma." else "Modalità manuale: ti chiederò conferma prima delle cose importanti."
+        return if (Prefs.autoMode) tr("Automode attivo: faccio tutto senza chiederti conferma.") else tr("Modalità manuale: ti chiederò conferma prima delle cose importanti.")
     }
 
     private suspend fun runAgent(text: String): String {
-        var p = Prefs.active() ?: return "Prima aggiungi un cervello: apri NEXUS, scheda Cervello."
+        var p = Prefs.active() ?: return tr("Prima aggiungi un cervello: apri NEXUS, scheda Cervello.")
         lastTurn = System.currentTimeMillis()
         val tools = Tools(app, onStep = { s -> scope.launch { steps.add(s); state = "acting"; detail = s } },
             hideUi = { scope.launch { hideRequest++ } }, onImage = { path -> lastImage = path }, confirm = { q -> confirm(q) })
@@ -294,13 +294,13 @@ Non dire mai di aver fatto qualcosa se non hai chiamato il tool.${if (Prefs.pers
                 val fb = Prefs.providers.filter { it.id != cur.id }.sortedBy {
                     when { it.kind == "ollama" && !it.baseUrl.contains("127.0.0.1") && !it.baseUrl.trimEnd('/').endsWith("/v1") -> 0
                            it.baseUrl.contains("127.0.0.1") -> 1; else -> 2 } }.firstOrNull() ?: throw e
-                if (!confirm("Il cervello ${cur.name} non risponde. Passo a ${fb.name}?")) throw e
+                if (!confirm(tr("Il cervello {} non risponde. Passo a {}?", cur.name, fb.name))) throw e
                 Prefs.activeProvider = fb.id; Prefs.save(); p = fb
-                steps.add("Uso ${fb.name}")
+                steps.add(tr("Uso {}", fb.name))
                 withContext(Dispatchers.IO) { Llm.chat(p, msgs, tools.schemas) }
             }
             msgs.add(Msg("assistant", content, toolCalls = calls))
-            if (calls.isEmpty()) { reply = dropCourtesy(content).ifBlank { "Fatto." }; finished = true; break }
+            if (calls.isEmpty()) { reply = dropCourtesy(content).ifBlank { tr("Fatto.") }; finished = true; break }
             for (c in calls) {
                 val key = c.name + c.args.toString()
                 seen[key] = (seen[key] ?: 0) + 1
@@ -315,7 +315,7 @@ Non dire mai di aver fatto qualcosa se non hai chiamato il tool.${if (Prefs.pers
         }
         if (!finished) {
             msgs.add(Msg("system", "Basta azioni. In una frase di' cosa hai fatto e cosa manca."))
-            reply = runCatching { dropCourtesy(withContext(Dispatchers.IO) { Llm.chat(p, msgs, org.json.JSONArray()) }.first) }.getOrDefault("Ho fatto il possibile, ma non ho finito.")
+            reply = runCatching { dropCourtesy(withContext(Dispatchers.IO) { Llm.chat(p, msgs, org.json.JSONArray()) }.first) }.getOrDefault(tr("Ho fatto il possibile, ma non ho finito."))
         }
         history = msgs.drop(1).map { it.copy(imageB64 = null, content = if (it.role == "tool") it.content.take(400) else it.content) }
             .takeLast(12).toMutableList()

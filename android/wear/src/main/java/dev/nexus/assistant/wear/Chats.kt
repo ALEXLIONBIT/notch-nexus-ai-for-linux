@@ -86,12 +86,12 @@ object Chats {
 
     fun whenText(t: Long): String {
         val d = Date(t); val now = Date()
-        val day = SimpleDateFormat("yyyyMMdd", Locale.ITALIAN)
-        val hm = SimpleDateFormat("HH:mm", Locale.ITALIAN).format(d)
+        val day = SimpleDateFormat("yyyyMMdd", L.locale)
+        val hm = SimpleDateFormat("HH:mm", L.locale).format(d)
         return when {
             day.format(d) == day.format(now) -> hm
             day.format(d) == day.format(Date(now.time - 86_400_000)) -> "ieri $hm"
-            else -> SimpleDateFormat("d MMM", Locale.ITALIAN).format(d) + " " + hm
+            else -> SimpleDateFormat("d MMM", L.locale).format(d) + " " + hm
         }
     }
 }

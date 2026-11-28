@@ -35,7 +35,7 @@ object Update {
         if (busy) return@withContext
         busy = true
         try {
-            status = "Controllo…"
+            status = tr("Controllo…")
             val mine = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "0"
             val arr = http.newCall(Request.Builder().url(API).header("Accept", "application/vnd.github+json").build()).execute()
                 .use { JSONArray(it.body!!.string()) }
@@ -49,8 +49,8 @@ object Update {
                 if (best == null || newer(ver(tag), ver(best.first))) best = tag to apk.optString("browser_download_url")
             }
             val b = best
-            if (b == null || !newer(ver(b.first), ver(mine))) { status = "Già aggiornato ($mine)"; return@withContext }
-            status = "Scarico ${b.first.removePrefix("wear-")}…"
+            if (b == null || !newer(ver(b.first), ver(mine))) { status = tr("Già aggiornato ({})", mine); return@withContext }
+            status = tr("Scarico {}…", b.first.removePrefix("wear-"))
             val inst = ctx.packageManager.packageInstaller
             val id = inst.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
             inst.openSession(id).use { s ->
@@ -60,11 +60,11 @@ object Update {
                 }
                 val pi = PendingIntent.getBroadcast(ctx, id, Intent(ctx, UpdateReceiver::class.java),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
-                status = "Installo…"
+                status = tr("Installo…")
                 s.commit(pi.intentSender)
             }
         } catch (e: Exception) {
-            status = "Errore: ${e.message ?: e}"
+            status = tr("Errore: {}", e.message ?: e)
         } finally { busy = false }
     }
 }
@@ -76,10 +76,10 @@ class UpdateReceiver : BroadcastReceiver() {
                 @Suppress("DEPRECATION")
                 val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
                 ctx.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                Update.status = "Conferma l'installazione"
+                Update.status = tr("Conferma l'installazione")
             }
-            PackageInstaller.STATUS_SUCCESS -> Update.status = "Aggiornato"
-            else -> Update.status = "Non installato: " + (intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "annullato")
+            PackageInstaller.STATUS_SUCCESS -> Update.status = tr("Aggiornato")
+            else -> Update.status = tr("Non installato: ") + (intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "annullato")
         }
     }
 }

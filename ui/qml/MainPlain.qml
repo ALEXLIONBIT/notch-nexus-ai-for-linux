@@ -38,7 +38,7 @@ QtObject {
         id: setupWin
         color: "transparent"
         flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
-        title: "NEXUS"
+        title: tr.t("NEXUS")
         width: setupBox.implicitWidth
         height: setupBox.implicitHeight
         x: (Screen.width - width) / 2

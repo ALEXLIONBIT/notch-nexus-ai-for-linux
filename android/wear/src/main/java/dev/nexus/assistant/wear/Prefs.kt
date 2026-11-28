@@ -34,16 +34,16 @@ data class Preset(val key: String, val label: String, val kind: String, val base
                   val model: String, val needsKey: Boolean, val hint: String = "")
 
 val PRESETS = listOf(
-    Preset("ollama", "Ollama su un PC (casa o Tailscale)", "ollama", "http://100.x.y.z:11434", "qwen3.5:4b", false,
-        "Sul PC: Ollama in ascolto in rete (OLLAMA_HOST=0.0.0.0) oppure 'tailscale serve --tcp 11434 tcp://localhost:11434'."),
+    Preset("ollama", tr("Ollama su un PC (casa o Tailscale)"), "ollama", "http://100.x.y.z:11434", "qwen3.5:4b", false,
+        tr("Sul PC: Ollama in ascolto in rete (OLLAMA_HOST=0.0.0.0) oppure 'tailscale serve --tcp 11434 tcp://localhost:11434'.")),
     Preset("openai", "OpenAI", "openai", "https://api.openai.com/v1", "gpt-4.1-mini", true),
     Preset("anthropic", "Anthropic (Claude)", "openai", "https://api.anthropic.com/v1/", "claude-haiku-5-5", true),
     Preset("gemini", "Google Gemini", "openai", "https://generativelanguage.googleapis.com/v1beta/openai/", "gemini-2.5-flash", true),
     Preset("groq", "Groq", "openai", "https://api.groq.com/openai/v1", "meta-llama/llama-4-scout-17b-16e-instruct", true),
     Preset("openrouter", "OpenRouter", "openai", "https://openrouter.ai/api/v1", "qwen/qwen3-vl-30b-a3b-instruct", true),
-    Preset("lmstudio", "LM Studio / server OpenAI", "openai", "http://192.168.1.10:1234/v1", "", false),
-    Preset("phone", "Sul telefono (Termux + Ollama, sconsigliato)", "ollama", "http://127.0.0.1:11434", "qwen3.5:2b", false,
-        "Installa Termux, poi: pkg install ollama && ollama serve & ollama pull qwen3.5:2b. Lento e consuma batteria."),
+    Preset("lmstudio", tr("LM Studio / server OpenAI"), "openai", "http://192.168.1.10:1234/v1", "", false),
+    Preset("phone", tr("Sul telefono (Termux + Ollama, sconsigliato)"), "ollama", "http://127.0.0.1:11434", "qwen3.5:2b", false,
+        tr("Installa Termux, poi: pkg install ollama && ollama serve & ollama pull qwen3.5:2b. Lento e consuma batteria.")),
 )
 
 /** Impostazioni osservabili da Compose e salvate subito. */

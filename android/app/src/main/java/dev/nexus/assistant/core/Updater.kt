@@ -33,7 +33,7 @@ object Updater {
     }
 
     suspend fun check(ctx: Context) = withContext(Dispatchers.IO) {
-        busy = true; status = "Controllo…"
+        busy = true; status = tr("Controllo…")
         try {
             val body = http.newCall(Request.Builder().url(API).header("User-Agent", "nexus-android").build()).execute()
                 .use { it.body?.string().orEmpty() }
@@ -48,15 +48,15 @@ object Updater {
                 val apk = (0 until assets.length()).map { assets.getJSONObject(it) }.firstOrNull { it.optString("name").endsWith(".apk") } ?: continue
                 if (bestV.isEmpty() || newer(v, bestV)) { bestV = v; bestUrl = apk.getString("browser_download_url") }
             }
-            if (bestV.isNotEmpty() && newer(bestV, current(ctx))) { latest = bestV; apkUrl = bestUrl; status = "Disponibile la versione $bestV" }
-            else { latest = ""; status = "Hai già l'ultima versione (${current(ctx)})" }
-        } catch (e: Exception) { status = "Non riesco a controllare: ${e.message?.take(80)}" }
+            if (bestV.isNotEmpty() && newer(bestV, current(ctx))) { latest = bestV; apkUrl = bestUrl; status = tr("Disponibile la versione {}", bestV) }
+            else { latest = ""; status = tr("Hai già l'ultima versione ({})", current(ctx)) }
+        } catch (e: Exception) { status = tr("Non riesco a controllare: {}", e.message?.take(80)) }
         busy = false
     }
 
     suspend fun downloadAndInstall(ctx: Context) {
         if (apkUrl.isBlank()) return
-        busy = true; status = "Scarico la versione $latest…"
+        busy = true; status = tr("Scarico la versione {}…", latest)
         try {
             val file = withContext(Dispatchers.IO) {
                 val f = File(ctx.cacheDir, "updates/nexus-$latest.apk").apply { parentFile?.mkdirs() }
@@ -69,8 +69,8 @@ object Updater {
             val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
             ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
-            status = "Conferma l'installazione"
-        } catch (e: Exception) { status = "Download non riuscito: ${e.message?.take(80)}" }
+            status = tr("Conferma l'installazione")
+        } catch (e: Exception) { status = tr("Download non riuscito: {}", e.message?.take(80)) }
         busy = false
     }
 }

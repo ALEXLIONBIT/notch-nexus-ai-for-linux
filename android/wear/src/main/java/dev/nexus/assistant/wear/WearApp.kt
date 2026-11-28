@@ -5,6 +5,7 @@ import android.app.Application
 class WearApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        L.init(this)                        // scritte nella lingua del sistema
         Prefs.init(this)
         Llm.appContext = this
         Core.init(this)

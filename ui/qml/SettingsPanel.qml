@@ -76,7 +76,7 @@ Rectangle {
             Text { text: cr.custom ? cr.value.toString().toUpperCase() : cr.hint; color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 12 }
                    Layout.fillWidth: true; wrapMode: Text.Wrap }
         }
-        IconButton { text: "Cambia"; size: 32; tint: panel.s.ink; fill: panel.chip
+        IconButton { text: tr.t("Cambia"); size: 32; tint: panel.s.ink; fill: panel.chip
             onClicked: { panel.editing = cr.key; picker.title = cr.label; picker.allowReset = cr.key !== "led"; picker.load(cr.value) } }
     }
     component Dial: ColumnLayout {
@@ -127,7 +127,7 @@ Rectangle {
             width: flick.width - 6
             spacing: 10
 
-            Text { text: "Personalizza"; color: panel.s.ink; font { family: panel.s.sansFamily; pixelSize: 26; weight: Font.ExtraBold } }
+            Text { text: tr.t("Personalizza"); color: panel.s.ink; font { family: panel.s.sansFamily; pixelSize: 26; weight: Font.ExtraBold } }
 
             // anteprima dal vivo del robot intero
             Rectangle {
@@ -143,7 +143,7 @@ Rectangle {
             }
 
             // ---------- tema ----------
-            Section { text: "Tema" }
+            Section { text: tr.t("Tema") }
             GridLayout {
                 Layout.fillWidth: true
                 columns: 3; rowSpacing: 10; columnSpacing: 10
@@ -178,8 +178,8 @@ Rectangle {
             }
 
             // ---------- colori ----------
-            Section { text: "Colori" }
-            ColorRow { label: "Principale"; key: "led"; value: panel.s.led }
+            Section { text: tr.t("Colori") }
+            ColorRow { label: tr.t("Principale"); key: "led"; value: panel.s.led }
             Flow {
                 Layout.preferredWidth: col.width; Layout.maximumWidth: col.width; spacing: 8
                 Repeater {
@@ -191,112 +191,119 @@ Rectangle {
                     }
                 }
             }
-            ColorRow { label: "Secondario"; key: "accent"; hint: "Come il principale (bocca, antenne, orecchie)"
+            ColorRow { label: tr.t("Secondario"); key: "accent"; hint: tr.t("Come il principale (bocca, antenne, orecchie)")
                        value: panel.s.accentColor; custom: panel.s.accent.a > 0 }
-            ColorRow { label: "Guscio"; key: "shell"; hint: "Quello del tema"; value: panel.s.shellMid; custom: panel.s.hasShell }
-            ColorRow { label: "Sfondo"; key: "bg"; hint: "Quello del tema"; value: panel.s.bg; custom: panel.s.hasBg }
+            ColorRow { label: tr.t("Guscio"); key: "shell"; hint: tr.t("Quello del tema"); value: panel.s.shellMid; custom: panel.s.hasShell }
+            ColorRow { label: tr.t("Sfondo"); key: "bg"; hint: tr.t("Quello del tema"); value: panel.s.bg; custom: panel.s.hasBg }
 
             // ---------- faccia ----------
-            Section { text: "Faccia" }
+            Section { text: tr.t("Faccia") }
             IconButton {
                 Layout.fillWidth: true
-                text: "Disegna il tuo robot"; size: 46
+                text: tr.t("Disegna il tuo robot"); size: 46
                 tint: "#0b1015"; fill: panel.s.led
                 onClicked: panel.s.editorOpen = true
             }
-            Heading { text: "Occhi" }
+            Heading { text: tr.t("Occhi") }
             Chips {
                 options: ["tondi", "quadrati", "linee", "triangoli", "cuori", "disegnati"]
-                labels: ["Tondi", "Quadrati", "Linee", "Triangoli", "Cuori", "Disegnati da te"]
+                labels: [tr.t("Tondi"), tr.t("Quadrati"), tr.t("Linee"), tr.t("Triangoli"), tr.t("Cuori"), tr.t("Disegnati da te")]
                 current: panel.s.eyeStyle; onPicked: v => panel.s.eyeStyle = v
             }
-            Heading { text: "Bocca" }
+            Heading { text: tr.t("Bocca") }
             Chips {
                 options: ["sorriso", "linea", "o", "zigzag", "disegnata"]
-                labels: ["Sorriso", "Linea", "Tonda", "Zig zag", "Disegnata da te"]
+                labels: [tr.t("Sorriso"), tr.t("Linea"), tr.t("Tonda"), tr.t("Zig zag"), tr.t("Disegnata da te")]
                 current: panel.s.mouthStyle; onPicked: v => panel.s.mouthStyle = v
             }
-            Heading { text: "LED" }
-            Chips { options: ["tondi", "quadrati"]; labels: ["Tondi", "Quadrati (pixel)"]; current: panel.s.dotShape; onPicked: v => panel.s.dotShape = v }
-            Dial { label: "Bagliore"; from: 0; to: 1; value: panel.s.glowAmount; shown: Math.round(value * 100) + "%"
+            Heading { text: tr.t("LED") }
+            Chips { options: ["tondi", "quadrati"]; labels: [tr.t("Tondi"), tr.t("Quadrati (pixel)")]; current: panel.s.dotShape; onPicked: v => panel.s.dotShape = v }
+            Dial { label: tr.t("Bagliore"); from: 0; to: 1; value: panel.s.glowAmount; shown: Math.round(value * 100) + "%"
                    onMoved: v => panel.s.glowAmount = v }
 
             // ---------- corpo ----------
-            Section { text: "Corpo" }
-            Heading { text: "Forma del casco" }
-            Chips { options: ["capsula", "tondo", "tv", "cubo"]; labels: ["Capsula", "Tondo", "TV", "Cubo"]
+            Section { text: tr.t("Corpo") }
+            Heading { text: tr.t("Forma del casco") }
+            Chips { options: ["capsula", "tondo", "tv", "cubo"]; labels: [tr.t("Capsula"), tr.t("Tondo"), tr.t("TV"), tr.t("Cubo")]
                     current: panel.s.helmetShape; onPicked: v => panel.s.helmetShape = v }
-            Heading { text: "Antenna" }
-            Chips { options: ["nessuna", "una", "due"]; labels: ["Nessuna", "Una", "Due"]
+            Heading { text: tr.t("Antenna") }
+            Chips { options: ["nessuna", "una", "due"]; labels: [tr.t("Nessuna"), tr.t("Una"), tr.t("Due")]
                     current: panel.s.antenna; onPicked: v => panel.s.antenna = v }
-            Heading { text: "Orecchie" }
-            Chips { options: ["si", "no"]; labels: ["Sì", "No"]; current: panel.s.ears ? "si" : "no"; onPicked: v => panel.s.ears = (v === "si") }
+            Heading { text: tr.t("Orecchie") }
+            Chips { options: ["si", "no"]; labels: [tr.t("Sì"), tr.t("No")]; current: panel.s.ears ? "si" : "no"; onPicked: v => panel.s.ears = (v === "si") }
 
             // ---------- browser ----------
-            Section { text: "Browser" }
-            Heading { text: "Dove apre siti e ricerche"; Layout.topMargin: 0 }
+            Section { text: tr.t("Browser") }
+            Heading { text: tr.t("Dove apre siti e ricerche"); Layout.topMargin: 0 }
             Chips {
                 options: [""].concat(panel.s.browsers.map(b => b.id))
-                labels: ["Predefinito di sistema"].concat(panel.s.browsers.map(b => b.name))
+                labels: [tr.t("Predefinito di sistema")].concat(panel.s.browsers.map(b => b.name))
                 current: panel.cfg.browser || ""
                 onPicked: v => panel.sendCfg("browser", v)
             }
-            Heading { text: "Usare il browser al posto tuo (Playwright)" }
+            Heading { text: tr.t("Usare il browser al posto tuo (Playwright)") }
             Chips {
-                options: ["on", "off"]; labels: ["Attivo", "Spento"]
+                options: ["on", "off"]; labels: [tr.t("Attivo"), tr.t("Spento")]
                 current: (panel.cfg.browser_mcp ?? true) ? "on" : "off"
                 onPicked: v => panel.s.send("browser_mcp", { on: v === "on" })
             }
             Text {
                 Layout.preferredWidth: col.width; wrapMode: Text.Wrap
-                text: (panel.s.browserMcp.text || "Apre i siti, legge le pagine, clicca e compila i moduli nel browser predefinito (Chrome, Firefox, Edge, Brave…).")
-                      + (panel.s.browserMcp.state === "ready" ? "" : "\nServe Node.js. Login e pagamenti li fai tu nella finestra.")
+                text: (panel.s.browserMcp.text || tr.t("Apre i siti, legge le pagine, clicca e compila i moduli nel browser predefinito (Chrome, Firefox, Edge, Brave…)."))
+                      + (panel.s.browserMcp.state === "ready" ? "" : tr.t("\nServe Node.js. Login e pagamenti li fai tu nella finestra."))
                 color: panel.s.browserMcp.state === "error" ? "#ff5a6e" : panel.s.inkSoft
                 font { family: panel.s.sansFamily; pixelSize: 11 }
             }
 
             // ---------- voce ----------
-            Section { text: "Voce" }
+            Section { text: tr.t("Voce") }
             Chips {
+                visible: tr.speech === "it"          // voci italiane; nelle altre lingue NEXUS sceglie da solo
                 options: ["it_IT-paola-medium", "it_IT-riccardo-x_low"]; labels: ["Paola", "Riccardo"]
                 current: panel.cfg.voice || ""; onPicked: v => panel.sendCfg("voice", v)
             }
-            Dial { label: "Effetto robot"; from: 0; to: 1; value: panel.cfg.robot_strength ?? 0.45
+            Text {
+                visible: tr.speech !== "it"
+                Layout.preferredWidth: col.width; wrapMode: Text.Wrap
+                color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 12 }
+                text: tr.t("NEXUS parla nella lingua del sistema con una voce adatta, scaricata da sola la prima volta.")
+            }
+            Dial { label: tr.t("Effetto robot"); from: 0; to: 1; value: panel.cfg.robot_strength ?? 0.45
                    shown: Math.round(value * 100) + "%"; onCommitted: v => panel.sendCfg("robot_strength", v) }
-            Dial { label: "Velocità"; from: 0.7; to: 1.6; value: panel.cfg.voice_speed ?? 1.0
+            Dial { label: tr.t("Velocità"); from: 0.7; to: 1.6; value: panel.cfg.voice_speed ?? 1.0
                    shown: value.toFixed(2) + "×"; onCommitted: v => panel.sendCfg("voice_speed", v) }
 
             // ---------- modalità ----------
-            Section { text: "Modalità" }
+            Section { text: tr.t("Modalità") }
             Chips {
-                options: ["manuale", "auto"]; labels: ["Manuale: chiede conferma", "⚡ Auto: fa tutto da solo"]
+                options: ["manuale", "auto"]; labels: [tr.t("Manuale: chiede conferma"), tr.t("⚡ Auto: fa tutto da solo")]
                 current: panel.cfg.auto_mode ? "auto" : "manuale"
                 onPicked: v => panel.sendCfg("auto_mode", v === "auto")
             }
             Text {
                 Layout.preferredWidth: col.width; wrapMode: Text.Wrap
-                text: "Puoi anche dire “mettiti in automode” o “torna in manuale”. In Auto i comandi distruttivi (formattare dischi, cancellare il sistema) restano comunque bloccati."
+                text: tr.t("Puoi anche dire “mettiti in automode” o “torna in manuale”. In Auto i comandi distruttivi (formattare dischi, cancellare il sistema) restano comunque bloccati.")
                 color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 11 }
             }
 
             // ---------- ascolto ----------
-            Section { text: "Ascolto" }
-            Heading { text: "Come si chiama" }
+            Section { text: tr.t("Ascolto") }
+            Heading { text: tr.t("Come si chiama") }
             TextField {
                 id: agentName
                 Layout.preferredWidth: col.width
-                text: panel.cfg.agent_name || "Nexus"
-                placeholderText: "Il nome del tuo assistente (es. Marco, Jarvis, Robo)"
+                text: panel.cfg.agent_name || tr.t("Nexus")
+                placeholderText: tr.t("Il nome del tuo assistente (es. Marco, Jarvis, Robo)")
                 color: panel.s.ink; placeholderTextColor: panel.s.inkSoft
                 font { family: panel.s.sansFamily; pixelSize: 13 }
                 leftPadding: 14; maximumLength: 30
                 background: Rectangle { implicitHeight: 38; radius: 19; color: panel.chip }
                 onEditingFinished: if (text.trim() && text.trim() !== panel.cfg.agent_name) panel.sendCfg("agent_name", text.trim())
             }
-            Heading { text: "Personalità" }
+            Heading { text: tr.t("Personalità") }
             Text {
                 Layout.preferredWidth: col.width; wrapMode: Text.Wrap
-                text: "Come deve parlare e comportarsi. Scrivi quello che vuoi oppure parti da un esempio."
+                text: tr.t("Come deve parlare e comportarsi. Scrivi quello che vuoi oppure parti da un esempio.")
                 color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 11 }
             }
             Flow {
@@ -319,7 +326,7 @@ Rectangle {
                 TextArea {
                     id: persona
                     text: panel.cfg.personality || ""
-                    placeholderText: "Es. Sei un robot gentile e spiritoso, mi chiami capo e mi dai consigli pratici."
+                    placeholderText: tr.t("Es. Sei un robot gentile e spiritoso, mi chiami capo e mi dai consigli pratici.")
                     wrapMode: TextArea.Wrap
                     color: panel.s.ink; placeholderTextColor: panel.s.inkSoft
                     font { family: panel.s.sansFamily; pixelSize: 13 }
@@ -329,21 +336,21 @@ Rectangle {
             }
             IconButton {
                 visible: persona.text !== (panel.cfg.personality || "")
-                text: "Salva la personalità"; size: 32; tint: "#0b1015"; fill: panel.s.led
+                text: tr.t("Salva la personalità"); size: 32; tint: "#0b1015"; fill: panel.s.led
                 onClicked: panel.sendCfg("personality", persona.text.trim())
             }
-            Heading { text: "Parola per svegliarlo" }
+            Heading { text: tr.t("Parola per svegliarlo") }
             Chips {
                 options: ["name", "hey_jarvis", "alexa", "hey_mycroft"]
-                labels: ["Ehi " + (panel.cfg.agent_name || "Nexus"), "Hey Jarvis", "Alexa", "Hey Mycroft"]
+                labels: [tr.t("Ehi ") + (panel.cfg.agent_name || tr.t("Nexus")), tr.t("Hey Jarvis"), tr.t("Alexa"), tr.t("Hey Mycroft")]
                 current: panel.cfg.wake_word || ""; onPicked: v => panel.sendCfg("wake_word", v)
             }
             Text {
                 visible: panel.cfg.wake_word === "name"
                 Layout.preferredWidth: col.width; wrapMode: Text.Wrap
-                text: "Chiamalo col saluto davanti: “Ehi " + (panel.cfg.agent_name || "Nexus") + "” o “Hey " + (panel.cfg.agent_name || "Nexus")
-                      + "”, anche di fila: “Ehi " + (panel.cfg.agent_name || "Nexus") + ", che tempo fa?”. Il nome da solo, o “il "
-                      + (panel.cfg.agent_name || "Nexus") + "” in un discorso, non lo svegliano."
+                text: tr.t("Chiamalo col saluto davanti: “Ehi ") + (panel.cfg.agent_name || tr.t("Nexus")) + tr.t("” o “Hey ") + (panel.cfg.agent_name || tr.t("Nexus"))
+                      + tr.t("”, anche di fila: “Ehi ") + (panel.cfg.agent_name || tr.t("Nexus")) + tr.t(", che tempo fa?”. Il nome da solo, o “il ")
+                      + (panel.cfg.agent_name || tr.t("Nexus")) + tr.t("” in un discorso, non lo svegliano.")
                 color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 11 }
             }
             // la tua voce: NEXUS riconosce il suono, non il testo (capisce anche la pronuncia italiana)
@@ -356,40 +363,40 @@ Rectangle {
                     id: voiceCol
                     anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
                     spacing: 6
-                    Text { text: "La tua voce " + (panel.s.wakeVoice.ready ? "✓" : "(consigliato)"); color: panel.s.ink
+                    Text { text: tr.t("La tua voce ") + (panel.s.wakeVoice.ready ? "✓" : "(consigliato)"); color: panel.s.ink
                            font { family: panel.s.sansFamily; pixelSize: 13; weight: Font.Bold } }
                     Text {
                         Layout.fillWidth: true; wrapMode: Text.Wrap
                         text: panel.s.wakeVoice.text !== "" ? panel.s.wakeVoice.text
-                            : panel.s.wakeVoice.ready ? "Ti riconosco dal suono della tua voce: funziona anche con la pronuncia italiana."
-                            : "Registra “Ehi " + (panel.cfg.agent_name || "Nexus") + "” 3 volte con la tua voce: lo riconosco dal suono, molto meglio che dal testo. Resta solo su questo PC."
+                            : panel.s.wakeVoice.ready ? tr.t("Ti riconosco dal suono della tua voce: funziona anche con la pronuncia italiana.")
+                            : tr.t("Registra “Ehi ") + (panel.cfg.agent_name || tr.t("Nexus")) + tr.t("” 3 volte con la tua voce: lo riconosco dal suono, molto meglio che dal testo. Resta solo su questo PC.")
                         color: panel.s.wakeVoice.step > 0 ? panel.s.led : panel.s.inkSoft
                         font { family: panel.s.sansFamily; pixelSize: 11; weight: panel.s.wakeVoice.step > 0 ? Font.Bold : Font.Normal }
                     }
                     RowLayout {
                         spacing: 8
-                        IconButton { text: panel.s.wakeVoice.ready ? "Registra di nuovo" : "Registra"; size: 32; tint: "#0b1015"; fill: panel.s.led
+                        IconButton { text: panel.s.wakeVoice.ready ? tr.t("Registra di nuovo") : tr.t("Registra"); size: 32; tint: "#0b1015"; fill: panel.s.led
                             enabled: panel.s.wakeVoice.step === 0; onClicked: panel.s.send("wake_record") }
-                        IconButton { visible: panel.s.wakeVoice.ready; text: "Cancella"; size: 32; tint: panel.s.ink; fill: panel.chipOn
+                        IconButton { visible: panel.s.wakeVoice.ready; text: tr.t("Cancella"); size: 32; tint: panel.s.ink; fill: panel.chipOn
                             onClicked: panel.s.send("wake_clear") }
                     }
                     Chips {
                         visible: panel.s.wakeVoice.ready
-                        options: ["normal", "high"]; labels: ["Sensibilità normale", "Alta (se a volte non mi sente)"]
+                        options: ["normal", "high"]; labels: [tr.t("Sensibilità normale"), tr.t("Alta (se a volte non mi sente)")]
                         current: panel.cfg.wake_sensitivity || "normal"; onPicked: v => panel.sendCfg("wake_sensitivity", v)
                     }
                 }
             }
             Chips {
-                options: ["on", "off"]; labels: ["Ascolto sempre attivo", "Solo col pulsante"]
+                options: ["on", "off"]; labels: [tr.t("Ascolto sempre attivo"), tr.t("Solo col pulsante")]
                 current: (panel.cfg.wake_enabled ?? true) ? "on" : "off"
                 onPicked: v => panel.sendCfg("wake_enabled", v === "on")
             }
             // ---------- cervello ----------
-            Section { text: "Cervello" }
+            Section { text: tr.t("Cervello") }
             Text {
                 Layout.preferredWidth: col.width; wrapMode: Text.Wrap
-                text: "Dove gira l'intelligenza. Puoi usare questo PC, un PC più potente in casa o via Tailscale, oppure un servizio online con chiave API."
+                text: tr.t("Dove gira l'intelligenza. Puoi usare questo PC, un PC più potente in casa o via Tailscale, oppure un servizio online con chiave API.")
                 color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 12 }
             }
             Repeater {
@@ -415,9 +422,9 @@ Rectangle {
                                    color: panel.s.inkSoft; elide: Text.ElideRight; Layout.fillWidth: true
                                    font { family: panel.s.sansFamily; pixelSize: 11 } }
                         }
-                        IconButton { text: "Modifica"; size: 30; tint: panel.s.ink; fill: panel.chip
+                        IconButton { text: tr.t("Modifica"); size: 30; tint: panel.s.ink; fill: panel.chip
                             onClicked: { editor.open(modelData); panel.providerOpen = true } }
-                        IconButton { glyph: "close"; size: 30; tint: panel.s.inkSoft; tip: "Elimina"
+                        IconButton { glyph: "close"; size: 30; tint: panel.s.inkSoft; tip: tr.t("Elimina")
                             visible: (panel.cfg.providers || []).length > 1
                             onClicked: panel.s.send("provider_delete", { id: modelData.id }) }
                     }
@@ -425,20 +432,20 @@ Rectangle {
             }
             IconButton {
                 Layout.preferredWidth: col.width
-                text: "+ Aggiungi provider"; size: 40; tint: panel.s.ink; fill: panel.chip
+                text: tr.t("+ Aggiungi provider"); size: 40; tint: panel.s.ink; fill: panel.chip
                 onClicked: { editor.open(null); panel.providerOpen = true }
             }
 
             // ---------- modelli ----------
-            Section { text: "Modelli" }
+            Section { text: tr.t("Modelli") }
             Text {
                 Layout.preferredWidth: col.width; wrapMode: Text.Wrap
                 color: panel.s.models.error ? "#ff5a6e" : panel.s.inkSoft
                 font { family: panel.s.sansFamily; pixelSize: 12 }
                 Component.onCompleted: panel.s.send("models_installed")
-                text: panel.s.models.error ? "Errore: " + panel.s.models.error
-                    : "Cerca, scarica e cambia il cervello su " + (panel.s.models.target || "Ollama")
-                      + (panel.s.vramGb > 0 ? " · scheda video " + panel.s.vramGb + " GB" : "")
+                text: panel.s.models.error ? tr.t("Errore: ") + panel.s.models.error
+                    : tr.t("Cerca, scarica e cambia il cervello su ") + (panel.s.models.target || tr.t("Ollama"))
+                      + (panel.s.vramGb > 0 ? tr.t(" · scheda video ") + panel.s.vramGb + tr.t(" GB") : "")
             }
             Repeater {
                 model: panel.s.models.installed || []
@@ -447,17 +454,17 @@ Rectangle {
                     Layout.preferredWidth: col.width; spacing: 8
                     Text { text: (parent.inUse ? "● " : "") + modelData.name; color: panel.s.ink; elide: Text.ElideRight
                            Layout.fillWidth: true; font { family: panel.s.sansFamily; pixelSize: 13; weight: parent.inUse ? Font.Bold : Font.Normal } }
-                    Text { text: modelData.size_gb + " GB"; color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 11 } }
-                    IconButton { visible: !parent.inUse; text: "Usa"; size: 28; tint: panel.s.ink; fill: panel.chip
+                    Text { text: modelData.size_gb + tr.t(" GB"); color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 11 } }
+                    IconButton { visible: !parent.inUse; text: tr.t("Usa"); size: 28; tint: panel.s.ink; fill: panel.chip
                         onClicked: panel.s.send("model_use", { name: modelData.name }) }
-                    IconButton { visible: !parent.inUse; glyph: "close"; size: 28; tint: panel.s.inkSoft; tip: "Elimina"
+                    IconButton { visible: !parent.inUse; glyph: "close"; size: 28; tint: panel.s.inkSoft; tip: tr.t("Elimina")
                         onClicked: panel.s.send("model_delete", { name: modelData.name }) }
                 }
             }
             TextField {
                 id: modelQuery
                 Layout.preferredWidth: col.width
-                placeholderText: "Cerca un modello (qwen, gemma, llama, mistral…)"
+                placeholderText: tr.t("Cerca un modello (qwen, gemma, llama, mistral…)")
                 color: panel.s.ink; placeholderTextColor: panel.s.inkSoft
                 font { family: panel.s.sansFamily; pixelSize: 13 }
                 leftPadding: 14
@@ -469,8 +476,8 @@ Rectangle {
                 Layout.preferredWidth: col.width; wrapMode: Text.Wrap
                 color: panel.s.modelProgress.error ? "#ff5a6e" : panel.s.ink
                 font { family: panel.s.sansFamily; pixelSize: 12 }
-                text: panel.s.modelProgress.error ? "Non installato: " + panel.s.modelProgress.error
-                    : panel.s.modelSearching ? "Cerco…" : panel.s.modelProgress.text
+                text: panel.s.modelProgress.error ? tr.t("Non installato: ") + panel.s.modelProgress.error
+                    : panel.s.modelSearching ? tr.t("Cerco…") : panel.s.modelProgress.text
             }
             Rectangle {
                 visible: !panel.s.modelProgress.done && panel.s.modelProgress.pct >= 0
@@ -491,10 +498,10 @@ Rectangle {
                             model: modelData.sizes.length ? modelData.sizes : [{ tag: "latest", gb: null, fit: "" }]
                             IconButton {
                                 readonly property string full: parent.parent.modelName + ":" + modelData.tag
-                                text: modelData.tag + (modelData.gb ? " · " + modelData.gb + " GB" : "")
-                                tip: modelData.fit === "gpu" ? "Entra nella scheda video: veloce"
-                                   : modelData.fit === "cpu" ? "Non entra nella scheda video: va, ma lento"
-                                   : modelData.fit === "big" ? "Troppo grande per questo PC" : "Scarica e usa"
+                                text: modelData.tag + (modelData.gb ? " · " + modelData.gb + tr.t(" GB") : "")
+                                tip: modelData.fit === "gpu" ? tr.t("Entra nella scheda video: veloce")
+                                   : modelData.fit === "cpu" ? tr.t("Non entra nella scheda video: va, ma lento")
+                                   : modelData.fit === "big" ? tr.t("Troppo grande per questo PC") : tr.t("Scarica e usa")
                                 size: 28; tint: modelData.fit === "gpu" ? "#0b1015" : panel.s.ink
                                 fill: modelData.fit === "gpu" ? panel.s.led : modelData.fit === "big" ? (panel.s.dark ? "#4a2a30" : "#f6dde1") : panel.chip
                                 enabled: panel.s.modelProgress.done
@@ -507,45 +514,45 @@ Rectangle {
             }
 
             // ---------- tailscale ----------
-            Section { text: "Tailscale" }
+            Section { text: tr.t("Tailscale") }
             Text {
                 Layout.preferredWidth: col.width; wrapMode: Text.Wrap
                 color: panel.s.tailscale.error ? "#ff5a6e" : panel.s.inkSoft
                 font { family: panel.s.sansFamily; pixelSize: 12 }
                 Component.onCompleted: panel.s.send("tailscale_status")
-                text: panel.s.tailscale.error ? "Errore: " + panel.s.tailscale.error
+                text: panel.s.tailscale.error ? tr.t("Errore: ") + panel.s.tailscale.error
                     : panel.s.tailscale.text ? panel.s.tailscale.text
-                    : !panel.s.tailscale.installed ? "Tailscale non è installato: collega telefono, orologio e altri PC al tuo NEXUS anche fuori casa."
-                    : panel.s.tailscale.state === "Running" ? "Collegato come " + panel.s.tailscale.name + " (" + panel.s.tailscale.ip + ")"
-                    : "Tailscale è installato ma non collegato."
+                    : !panel.s.tailscale.installed ? tr.t("Tailscale non è installato: collega telefono, orologio e altri PC al tuo NEXUS anche fuori casa.")
+                    : panel.s.tailscale.state === "Running" ? tr.t("Collegato come ") + panel.s.tailscale.name + " (" + panel.s.tailscale.ip + ")"
+                    : tr.t("Tailscale è installato ma non collegato.")
             }
             RowLayout {
                 spacing: 8
                 IconButton { visible: panel.s.tailscale.state !== "Running"; enabled: !panel.s.tailscale.working
-                    text: panel.s.tailscale.working ? "Mi collego…" : "Collega Tailscale"; size: 34; tint: "#0b1015"; fill: panel.s.led
+                    text: panel.s.tailscale.working ? tr.t("Mi collego…") : tr.t("Collega Tailscale"); size: 34; tint: "#0b1015"; fill: panel.s.led
                     onClicked: panel.s.send("tailscale_connect") }
-                IconButton { text: "Aggiorna stato"; size: 34; tint: panel.s.ink; fill: panel.chip; onClicked: panel.s.send("tailscale_status") }
+                IconButton { text: tr.t("Aggiorna stato"); size: 34; tint: panel.s.ink; fill: panel.chip; onClicked: panel.s.send("tailscale_status") }
             }
 
             // ---------- aggiornamenti ----------
-            Section { text: "Aggiornamenti" }
+            Section { text: tr.t("Aggiornamenti") }
             Text {
                 Layout.preferredWidth: col.width; wrapMode: Text.Wrap
                 color: panel.s.update.error ? "#ff5a6e" : panel.s.inkSoft
                 font { family: panel.s.sansFamily; pixelSize: 12 }
-                text: panel.s.update.restarting ? "Riavvio NEXUS…"
-                    : panel.s.update.working ? "Scarico l'aggiornamento…"
-                    : panel.s.update.error ? "Non riesco a controllare: " + panel.s.update.error
-                    : (panel.s.update.current ? "Versione: " + panel.s.update.current : "Controllo…")
-                      + (panel.s.update.behind > 0 ? "\n" + panel.s.update.behind + " novità disponibili:\n" + panel.s.update.news.join("\n")
-                                                   : (panel.s.update.current ? "\nÈ l'ultima versione." : ""))
+                text: panel.s.update.restarting ? tr.t("Riavvio NEXUS…")
+                    : panel.s.update.working ? tr.t("Scarico l'aggiornamento…")
+                    : panel.s.update.error ? tr.t("Non riesco a controllare: ") + panel.s.update.error
+                    : (panel.s.update.current ? tr.t("Versione: ") + panel.s.update.current : tr.t("Controllo…"))
+                      + (panel.s.update.behind > 0 ? "\n" + panel.s.update.behind + tr.t(" novità disponibili:\n") + panel.s.update.news.join("\n")
+                                                   : (panel.s.update.current ? tr.t("\nÈ l'ultima versione.") : ""))
             }
             RowLayout {
                 spacing: 8
-                IconButton { text: "Controlla"; size: 34; tint: panel.s.ink; fill: panel.chip; onClicked: panel.s.send("update_check") }
-                IconButton { text: "Riavvia"; size: 34; tint: panel.s.ink; fill: panel.chip; tip: "Chiude e riapre tutto NEXUS"
+                IconButton { text: tr.t("Controlla"); size: 34; tint: panel.s.ink; fill: panel.chip; onClicked: panel.s.send("update_check") }
+                IconButton { text: tr.t("Riavvia"); size: 34; tint: panel.s.ink; fill: panel.chip; tip: tr.t("Chiude e riapre tutto NEXUS")
                     onClicked: panel.s.send("restart") }
-                IconButton { visible: panel.s.update.behind > 0; text: "Aggiorna ora"; size: 34; tint: "#0b1015"; fill: panel.s.led
+                IconButton { visible: panel.s.update.behind > 0; text: tr.t("Aggiorna ora"); size: 34; tint: "#0b1015"; fill: panel.s.led
                     onClicked: panel.s.send("update_apply") }
             }
 
@@ -553,7 +560,7 @@ Rectangle {
             Text {
                 Layout.preferredWidth: col.width; Layout.topMargin: 6; wrapMode: Text.Wrap
                 color: panel.s.ink; font { family: panel.s.sansFamily; pixelSize: 13; weight: Font.DemiBold }
-                text: "Attorno a NEXUS" + (panel.s.deps.checking ? " · controllo…" : "")
+                text: tr.t("Attorno a NEXUS") + (panel.s.deps.checking ? tr.t(" · controllo…") : "")
             }
             Repeater {
                 model: panel.s.deps.items
@@ -579,7 +586,7 @@ Rectangle {
                                 text: modelData.name
                                     + (modelData.current ? " · " + modelData.current : "")
                                     + (modelData.state === "update" && modelData.latest ? " → " + modelData.latest
-                                       : modelData.state === "ok" ? " · aggiornato" : "")
+                                       : modelData.state === "ok" ? tr.t(" · aggiornato") : "")
                             }
                             Text {
                                 visible: text !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap
@@ -591,8 +598,8 @@ Rectangle {
                         IconButton {
                             visible: !!modelData.action
                             enabled: !panel.s.deps.working && !panel.s.deps.checking
-                            text: panel.s.deps.working === modelData.id ? "…" : modelData.action === "system" && panel.s.platform !== "windows" ? "Apri terminale" : "Aggiorna"
-                            tip: modelData.action === "system" && panel.s.platform !== "windows" ? "Apre un terminale con l'aggiornamento del sistema: la password la scrivi tu" : ""
+                            text: panel.s.deps.working === modelData.id ? "…" : modelData.action === "system" && panel.s.platform !== "windows" ? tr.t("Apri terminale") : tr.t("Aggiorna")
+                            tip: modelData.action === "system" && panel.s.platform !== "windows" ? tr.t("Apre un terminale con l'aggiornamento del sistema: la password la scrivi tu") : ""
                             size: 30; tint: modelData.state === "update" ? "#0b1015" : panel.s.ink
                             fill: modelData.state === "update" ? panel.s.led : panel.chipOn
                             onClicked: panel.s.send("deps_apply", { id: modelData.id })
@@ -604,16 +611,16 @@ Rectangle {
                 visible: text !== ""; Layout.preferredWidth: col.width; wrapMode: Text.Wrap
                 color: panel.s.deps.error ? "#ff5a6e" : panel.s.inkSoft
                 font { family: panel.s.sansFamily; pixelSize: 12 }
-                text: panel.s.deps.error ? "Non riesco a controllare: " + panel.s.deps.error
+                text: panel.s.deps.error ? tr.t("Non riesco a controllare: ") + panel.s.deps.error
                     : (!panel.s.deps.working && panel.s.deps.text) ? panel.s.deps.text
-                    : (!panel.s.deps.items.length && !panel.s.deps.checking ? "Premi Controlla per vedere anche Ollama, i modelli e i programmi del sistema." : "")
+                    : (!panel.s.deps.items.length && !panel.s.deps.checking ? tr.t("Premi Controlla per vedere anche Ollama, i modelli e i programmi del sistema.") : "")
             }
 
             // ---------- trascrizione ----------
-            Section { text: "Trascrizione" }
+            Section { text: tr.t("Trascrizione") }
             Chips {
                 options: ["large", "turbo", "small", "remote"]
-                labels: ["Massima (più lenta)", "Precisa", "Leggera", "Online (API)"]
+                labels: [tr.t("Massima (più lenta)"), tr.t("Precisa"), tr.t("Leggera"), tr.t("Online (API)")]
                 current: panel.cfg.stt_mode === "remote" ? "remote"
                        : panel.cfg.stt_model === "small" ? "small" : panel.cfg.stt_model === "large-v3" ? "large" : "turbo"
                 onPicked: v => {
@@ -625,7 +632,7 @@ Rectangle {
             Text {
                 visible: panel.cfg.stt_mode === "remote"
                 Layout.preferredWidth: col.width; wrapMode: Text.Wrap
-                text: "Usa il provider scelto qui sotto (OpenAI o Groq). Per Groq il modello è whisper-large-v3-turbo."
+                text: tr.t("Usa il provider scelto qui sotto (OpenAI o Groq). Per Groq il modello è whisper-large-v3-turbo.")
                 color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 12 }
             }
             Chips {
@@ -647,12 +654,12 @@ Rectangle {
             // ---------- esci ----------
             IconButton {
                 Layout.preferredWidth: col.width; Layout.topMargin: 24
-                text: "Esci da NEXUS"; size: 42; tint: "white"; fill: "#d9364b"
+                text: tr.t("Esci da NEXUS"); size: 42; tint: "white"; fill: "#d9364b"
                 onClicked: nexus.quit()
             }
             Text {
                 Layout.preferredWidth: col.width; wrapMode: Text.Wrap; Layout.bottomMargin: 10
-                text: "Chiude il notch. Il backend resta acceso: per riaprire lancia “nexus” o riavvia il PC."
+                text: tr.t("Chiude il notch. Il backend resta acceso: per riaprire lancia “nexus” o riavvia il PC.")
                 color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 11 }
             }
         }

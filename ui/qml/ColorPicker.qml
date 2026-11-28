@@ -100,7 +100,7 @@ Rectangle {
         }
         IconButton {
             visible: picker.allowReset
-            text: "Usa il colore del tema"; tint: picker.store.ink; size: 34
+            text: tr.t("Usa il colore del tema"); tint: picker.store.ink; size: 34
             fill: picker.store.dark ? "#1c1f24" : "#eef1f4"
             Layout.fillWidth: true
             onClicked: picker.reset()

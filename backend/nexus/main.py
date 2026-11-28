@@ -49,6 +49,8 @@ class Ctx:
 class Nexus:
     def __init__(self):
         self.cfg = Config()
+        from . import i18n
+        i18n.set_config(self.cfg)               # lingua del sistema: scritte, voce e risposte
         self.bus = Bus(self.cfg["host"], self.cfg["port"], self.on_command, self.on_connect)
         self.state = "loading"
         self.pending = {}
@@ -93,8 +95,6 @@ class Nexus:
             gateway.start()
             gateway.Handler.status_cb = self.remote_status
             gateway.Handler.cfg = self.cfg
-            from . import llamacpp
-            llamacpp.on_status = lambda text: self.bus.emit("toast", text=text)
             gateway.Handler.apply_cb = lambda i: threading.Thread(target=self.deps_apply, args=(i,), daemon=True).start()
         except OSError as e:
             print("gateway non avviato:", e)
@@ -931,7 +931,8 @@ class Nexus:
             self.speaking_task = task
             self.set_state("speaking", "")
             try:
-                self.voice.speak(text)
+                from .i18n import t
+                self.voice.speak(t(text))           # frasi fisse di NEXUS nella lingua scelta (le risposte lo sono già)
             finally:
                 self.speaking_task = None
         self._settle()

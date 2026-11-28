@@ -1,5 +1,7 @@
 package dev.nexus.assistant.ui
 
+import dev.nexus.assistant.core.tr
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -92,7 +94,7 @@ class MainActivity : ComponentActivity() {
     private fun applySetupExtras(i: Intent?) {
         i?.getStringExtra("image_url")?.let { if (i.getStringExtra("provider_url") == null) { Prefs.imageUrl = it; Prefs.save() } }
         val url = i?.getStringExtra("provider_url") ?: return
-        val p = Provider(name = i.getStringExtra("provider_name") ?: "Il mio PC", preset = "ollama",
+        val p = Provider(name = i.getStringExtra("provider_name") ?: tr("Il mio PC"), preset = "ollama",
             kind = i.getStringExtra("provider_kind") ?: "ollama", baseUrl = url, model = i.getStringExtra("provider_model") ?: "qwen3.5:4b")
         Prefs.providers.firstOrNull { it.baseUrl == url }?.let { Prefs.upsert(p.copy(id = it.id), true) } ?: Prefs.upsert(p, true)
         i.getStringExtra("user_name")?.let { Prefs.userName = it; Prefs.save() }
@@ -110,8 +112,8 @@ class MainActivity : ComponentActivity() {
             dev.nexus.assistant.core.Updater.check(this@MainActivity)
             dev.nexus.assistant.core.Deps.check(this@MainActivity)
         }
-        val tabs = listOf<Pair<String, ImageVector>>("NEXUS" to Icons.Filled.SmartToy, "Chat" to Icons.Filled.Forum, "Aspetto" to Icons.Filled.Palette,
-            "Cervello" to Icons.Filled.Memory, "Configura" to Icons.Filled.Tune)
+        val tabs = listOf<Pair<String, ImageVector>>("NEXUS" to Icons.Filled.SmartToy, tr("Chat") to Icons.Filled.Forum, tr("Aspetto") to Icons.Filled.Palette,
+            tr("Cervello") to Icons.Filled.Memory, tr("Configura") to Icons.Filled.Tune)
         BoxWithConstraints(Modifier.fillMaxSize().background(Look.bg)) {
             val tablet = maxWidth > 600.dp
             val content: @Composable (Modifier) -> Unit = { m ->
@@ -174,9 +176,9 @@ class MainActivity : ComponentActivity() {
         val chat: @Composable (Modifier) -> Unit = { m0 ->
           Column(m0) {
             if (Core.chat.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(Core.chatTitle.ifBlank { "Chat" }, color = th.inkSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                Text(Core.chatTitle.ifBlank { tr("Chat") }, color = th.inkSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, modifier = Modifier.weight(1f))
-                Text("+ Nuova chat", color = th.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                Text(tr("+ Nuova chat"), color = th.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(chipColor()).clickable { Core.newChat() }
                         .padding(horizontal = 12.dp, vertical = 6.dp))
             }
@@ -233,46 +235,46 @@ class MainActivity : ComponentActivity() {
         val scope = androidx.compose.runtime.rememberCoroutineScope()
 
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("Configura", color = th.ink, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
-            Text("Quattro passi e NEXUS prende il posto di Gemini.", color = th.inkSoft)
-            SetupStep("1. Microfono", "Per sentirti quando parli.", micOk, "Consenti") { mic.launch(Manifest.permission.RECORD_AUDIO) }
-            SetupStep("2. Cervello", "Il tuo PC (via Tailscale o in casa) o una chiave API. Scheda Cervello.", brainOk, null) {}
-            SetupStep("3. Assistente digitale", "Impostazioni → App → App predefinite → Assistente digitale → NEXUS.", assistOk, "Apri") {
+            Text(tr("Configura"), color = th.ink, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+            Text(tr("Quattro passi e NEXUS prende il posto di Gemini."), color = th.inkSoft)
+            SetupStep(tr("1. Microfono"), tr("Per sentirti quando parli."), micOk, tr("Consenti")) { mic.launch(Manifest.permission.RECORD_AUDIO) }
+            SetupStep(tr("2. Cervello"), tr("Il tuo PC (via Tailscale o in casa) o una chiave API. Scheda Cervello."), brainOk, null) {}
+            SetupStep(tr("3. Assistente digitale"), tr("Impostazioni → App → App predefinite → Assistente digitale → NEXUS."), assistOk, tr("Apri")) {
                 runCatching { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }
                     .onFailure { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
             }
             val camOk = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-            SetupStep("Fotocamera", "Per \"guarda la telecamera\" e \"cosa vedi?\".", camOk, "Consenti") { cam.launch(Manifest.permission.CAMERA) }
-            SetupStep("4. Accessibilità", "Serve per toccare, scrivere e leggere lo schermo nelle altre app.", a11yOk, "Apri") {
+            SetupStep(tr("Fotocamera"), tr("Per \"guarda la telecamera\" e \"cosa vedi?\"."), camOk, tr("Consenti")) { cam.launch(Manifest.permission.CAMERA) }
+            SetupStep(tr("4. Accessibilità"), tr("Serve per toccare, scrivere e leggere lo schermo nelle altre app."), a11yOk, tr("Apri")) {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
-            Text("Tasto laterale (Samsung)", color = th.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text("Impostazioni → Funzioni avanzate → Tasto laterale → Tieni premuto → Assistente digitale. " +
-                "Così tenendo premuto il tasto di spegnimento si apre NEXUS. Su Pixel e altri telefoni: Impostazioni → Sistema → Gesti → Tieni premuto il tasto di accensione.",
+            Text(tr("Tasto laterale (Samsung)"), color = th.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(tr("Impostazioni → Funzioni avanzate → Tasto laterale → Tieni premuto → Assistente digitale. ") +
+                tr("Così tenendo premuto il tasto di spegnimento si apre NEXUS. Su Pixel e altri telefoni: Impostazioni → Sistema → Gesti → Tieni premuto il tasto di accensione."),
                 color = th.inkSoft, fontSize = 14.sp)
-            Text("Apri impostazioni", color = Look.led, fontWeight = FontWeight.Bold,
+            Text(tr("Apri impostazioni"), color = Look.led, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(chipColor())
                     .clickable { startActivity(Intent(Settings.ACTION_SETTINGS)) }.padding(horizontal = 16.dp, vertical = 10.dp))
-            Text("Modalità", color = th.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text("Manuale: chiede conferma prima di comandi e azioni importanti. Auto: fa tutto da solo (puoi anche dire “mettiti in automode”).", color = th.inkSoft, fontSize = 13.sp)
-            Chips(listOf("manuale", "auto"), listOf("Manuale", "⚡ Auto"), if (Prefs.autoMode) "auto" else "manuale") { Prefs.autoMode = it == "auto"; Prefs.save() }
-            Text("Immagini", color = th.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text("Server di NEXUS sul PC (Z-Image-Turbo). Se è vuoto usa il PC del tuo cervello Ollama, oppure OpenAI.", color = th.inkSoft, fontSize = 13.sp)
-            NexusField(Prefs.imageUrl, "Es. http://100.x.y.z:11434") { Prefs.imageUrl = it.trim(); Prefs.save() }
-            Text("Aggiornamenti", color = th.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text("Versione installata: " + dev.nexus.assistant.core.Updater.current(ctx) +
+            Text(tr("Modalità"), color = th.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(tr("Manuale: chiede conferma prima di comandi e azioni importanti. Auto: fa tutto da solo (puoi anche dire “mettiti in automode”)."), color = th.inkSoft, fontSize = 13.sp)
+            Chips(listOf("manuale", "auto"), listOf(tr("Manuale"), tr("⚡ Auto")), if (Prefs.autoMode) "auto" else "manuale") { Prefs.autoMode = it == "auto"; Prefs.save() }
+            Text(tr("Immagini"), color = th.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(tr("Server di NEXUS sul PC (Z-Image-Turbo). Se è vuoto usa il PC del tuo cervello Ollama, oppure OpenAI."), color = th.inkSoft, fontSize = 13.sp)
+            NexusField(Prefs.imageUrl, tr("Es. http://100.x.y.z:11434")) { Prefs.imageUrl = it.trim(); Prefs.save() }
+            Text(tr("Aggiornamenti"), color = th.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(tr("Versione installata: ") + dev.nexus.assistant.core.Updater.current(ctx) +
                 (dev.nexus.assistant.core.Updater.status.let { if (it.isBlank()) "" else " · $it" }), color = th.inkSoft, fontSize = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SoftButton("Controlla") {
+                SoftButton(tr("Controlla")) {
                     scope.launch { dev.nexus.assistant.core.Updater.check(ctx) }
                     scope.launch { dev.nexus.assistant.core.Deps.check(ctx) }
                 }
                 if (dev.nexus.assistant.core.Updater.latest.isNotEmpty())
-                    PrimaryButton("Aggiorna a " + dev.nexus.assistant.core.Updater.latest) { scope.launch { dev.nexus.assistant.core.Updater.downloadAndInstall(ctx) } }
+                    PrimaryButton(tr("Aggiorna a ") + dev.nexus.assistant.core.Updater.latest) { scope.launch { dev.nexus.assistant.core.Updater.downloadAndInstall(ctx) } }
             }
             DepsList()
-            Text("Il tuo nome (facoltativo)", color = th.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            NexusField(Prefs.userName, "Come ti chiama NEXUS") { Prefs.userName = it; Prefs.save() }
+            Text(tr("Il tuo nome (facoltativo)"), color = th.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            NexusField(Prefs.userName, tr("Come ti chiama NEXUS")) { Prefs.userName = it; Prefs.save() }
         }
     }
 
@@ -283,9 +285,9 @@ class MainActivity : ComponentActivity() {
         val ctx = LocalContext.current
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         val d = dev.nexus.assistant.core.Deps
-        Text("Attorno a NEXUS" + if (d.checking) " · controllo…" else "", color = th.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(tr("Attorno a NEXUS") + if (d.checking) tr(" · controllo…") else "", color = th.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         if (d.items.isEmpty() && !d.checking)
-            Text("Qui compaiono Ollama e i modelli dei tuoi cervelli, NEXUS sul PC e l'app dell'orologio.", color = th.inkSoft, fontSize = 13.sp)
+            Text(tr("Qui compaiono Ollama e i modelli dei tuoi cervelli, NEXUS sul PC e l'app dell'orologio."), color = th.inkSoft, fontSize = 13.sp)
         d.items.forEach { it ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(chipColor()).padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -293,13 +295,13 @@ class MainActivity : ComponentActivity() {
                     "update" -> Color(0xFFFFC857); "error" -> Color(0xFFFF5A6E); "ok" -> Look.led; else -> th.inkSoft }))
                 Column(Modifier.weight(1f)) {
                     Text(it.name + (if (it.current.isNotBlank()) " · ${it.current}" else "") +
-                        when { it.state == "update" && it.latest.isNotBlank() -> " → ${it.latest}"; it.state == "ok" -> " · aggiornato"; else -> "" },
+                        when { it.state == "update" && it.latest.isNotBlank() -> " → ${it.latest}"; it.state == "ok" -> tr(" · aggiornato"); else -> "" },
                         color = th.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     val note = if (d.working == it.id && d.progress.isNotBlank()) d.progress else it.note
                     if (note.isNotBlank()) Text(note, color = if (it.state == "error") Color(0xFFFF5A6E) else th.inkSoft, fontSize = 12.sp)
                 }
                 if (it.action != null)
-                    Text(if (d.working == it.id) "…" else "Aggiorna",
+                    Text(if (d.working == it.id) "…" else tr("Aggiorna"),
                         color = if (it.state == "update") Color(0xFF0B1015) else th.ink, fontWeight = FontWeight.Bold, fontSize = 13.sp,
                         modifier = Modifier.clip(RoundedCornerShape(50))
                             .background(if (it.state == "update") Look.led else th.bg)
@@ -317,9 +319,9 @@ class MainActivity : ComponentActivity() {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Look.led).clickable {
             scope.launch { dev.nexus.assistant.core.Updater.downloadAndInstall(this@MainActivity) } }.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text("Nuova versione ${dev.nexus.assistant.core.Updater.latest} disponibile", color = Color(0xFF0B1015),
+            Text(tr("Nuova versione {} disponibile", dev.nexus.assistant.core.Updater.latest), color = Color(0xFF0B1015),
                 fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text(if (dev.nexus.assistant.core.Updater.busy) "…" else "Aggiorna", color = Color(0xFF0B1015), fontWeight = FontWeight.ExtraBold)
+            Text(if (dev.nexus.assistant.core.Updater.busy) "…" else tr("Aggiorna"), color = Color(0xFF0B1015), fontWeight = FontWeight.ExtraBold)
         }
     }
 
@@ -333,7 +335,7 @@ class MainActivity : ComponentActivity() {
                 Text(desc, color = th.inkSoft, fontSize = 13.sp)
             }
             Spacer(Modifier.width(10.dp))
-            if (ok) Text("✓ Fatto", color = Color(0xFF3FB27F), fontWeight = FontWeight.Bold)
+            if (ok) Text(tr("✓ Fatto"), color = Color(0xFF3FB27F), fontWeight = FontWeight.Bold)
             else if (action != null) Text(action, color = Color(0xFF0B1015), fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(Look.led)
                     .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 8.dp))

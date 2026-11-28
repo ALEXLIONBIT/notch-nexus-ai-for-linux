@@ -66,6 +66,60 @@ class Bridge(QObject):
             self.sock.write((json.dumps({"type": type_, **(data or {})}) + "\n").encode())
 
 
+class Tr(QObject):
+    """Scritte dell'app nella lingua del sistema: italiano, oppure inglese per tutte le altre lingue.
+    Stessa regola del backend (nexus/i18n.py): config "language" ("auto" = quella del sistema)."""
+
+    SPEECH = ("it", "en", "es", "fr", "de", "pt")
+
+    def __init__(self):
+        super().__init__()
+        self._speech = self._detect()
+        self._lang = "it" if self._speech == "it" else "en"
+        self._dict = {}
+        if self._lang != "it":
+            try:
+                self._dict = json.loads((HERE / "qml" / "i18n" / "en.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError) as e:
+                print("traduzioni non caricate:", e)
+
+    @staticmethod
+    def _config_language():
+        if getattr(sys, "frozen", False):
+            base = Path(os.environ.get("APPDATA") or Path.home() / "AppData/Roaming") / "NEXUS" \
+                if sys.platform == "win32" else Path.home() / ".config/nexus"
+            f = base / "config.json"
+        else:
+            f = HERE.parent / "config.json"
+        try:
+            c = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return "auto"
+        v = (c.get("language") or "auto").lower()
+        return "auto" if v == "it" and not c.get("language_auto") else v
+
+    def _detect(self):
+        v = self._config_language()
+        if v == "auto":
+            from PySide6.QtCore import QLocale
+            v = QLocale.system().name()[:2].lower() or "it"
+        return v if v in self.SPEECH else "en"
+
+    @Property(str, constant=True)
+    def lang(self):
+        return self._lang
+
+    @Property(str, constant=True)
+    def speech(self):
+        return self._speech
+
+    @Slot(str, result=str)
+    def t(self, text):
+        if self._lang == "it" or not text:
+            return text
+        return self._dict.get(text, text)
+
+
 class Clip(QObject):
     """Appunti per la chat: Ctrl+V incolla immagini e file come allegati, Ctrl+C copia le risposte di NEXUS."""
 
@@ -200,6 +254,8 @@ def main():
     engine.rootContext().setContextProperty("nexus", bridge)
     clip = Clip()
     engine.rootContext().setContextProperty("clip", clip)
+    tr = Tr()
+    engine.rootContext().setContextProperty("tr", tr)
     engine.addImportPath(str(HERE / "qml"))
     main_qml = "MainLayer.qml" if USE_LAYER else "MainPlain.qml"
     engine.load(QUrl.fromLocalFile(str(HERE / "qml" / main_qml)))

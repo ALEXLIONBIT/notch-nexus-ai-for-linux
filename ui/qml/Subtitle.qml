@@ -20,7 +20,7 @@ Text {
         var cut = Math.round(s.length * prog)
         var end = s.indexOf(" ", cut); if (end < 0) end = s.length
         if (prog <= 0.001) end = 0
-        return "<font color='" + litColor + "'>" + esc(s.substring(0, end)) + "</font>"
-             + "<font color='" + dimColor + "'>" + esc(s.substring(end)) + "</font>"
+        return tr.t("<font color='") + litColor + "'>" + esc(s.substring(0, end)) + "</font>"
+             + tr.t("<font color='") + dimColor + "'>" + esc(s.substring(end)) + "</font>"
     }
 }

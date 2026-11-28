@@ -1,5 +1,7 @@
 package dev.nexus.assistant.ui
 
+import dev.nexus.assistant.core.tr
+
 import android.content.Intent
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -86,18 +88,18 @@ fun AskBar(modifier: Modifier = Modifier) {
     val busy = Core.state != "idle" && Core.state != "error"
     Row(modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(if (th.dark) Color(0xFF22262C) else Color.White)
         .padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(if (busy) Icons.Filled.Stop else Icons.Filled.Mic, contentDescription = if (busy) "Ferma" else "Parla",
+        Icon(if (busy) Icons.Filled.Stop else Icons.Filled.Mic, contentDescription = if (busy) tr("Ferma") else tr("Parla"),
             tint = Color.White, modifier = Modifier.size(48.dp).clip(CircleShape)
                 .background(if (busy) Color(0xFFD9364B) else if (th.dark) Color(0xFF3A404A) else Color(0xFF1F242B))
                 .clickable { if (busy) Core.stopAll() else Core.listen() }.padding(12.dp))
-        TextField(text, { text = it }, placeholder = { Text("Chiedi qualcosa…", color = th.inkSoft) },
+        TextField(text, { text = it }, placeholder = { Text(tr("Chiedi qualcosa…"), color = th.inkSoft) },
             singleLine = true, modifier = Modifier.weight(1f).height(54.dp),
             colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
                 focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                 focusedTextColor = th.ink, unfocusedTextColor = th.ink, cursorColor = Look.led),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { if (text.isNotBlank()) { Core.ask(text.trim()); text = "" } }))
-        if (text.isNotBlank()) Icon(Icons.AutoMirrored.Filled.Send, "Invia", tint = Color(0xFF0B1015),
+        if (text.isNotBlank()) Icon(Icons.AutoMirrored.Filled.Send, tr("Invia"), tint = Color(0xFF0B1015),
             modifier = Modifier.size(44.dp).clip(CircleShape).background(Look.led).clickable { Core.ask(text.trim()); text = "" }.padding(11.dp))
     }
 }
@@ -116,7 +118,7 @@ fun StatusLine(modifier: Modifier = Modifier) {
 fun GeneratedImage(path: String, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val bmp = remember(path) { BitmapFactory.decodeFile(path)?.asImageBitmap() }
-    if (bmp != null) Image(bmp, "Immagine creata", modifier.clip(RoundedCornerShape(18.dp)).clickable {
+    if (bmp != null) Image(bmp, tr("Immagine creata"), modifier.clip(RoundedCornerShape(18.dp)).clickable {
         val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(path))
         ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "image/png")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -131,9 +133,9 @@ fun ConfirmBar(modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFFFFC861)).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(Core.confirmText, color = Color(0xFF1A1306), fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
-        Text("Sì", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp)
+        Text(tr("Sì"), color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp)
             .clip(RoundedCornerShape(50)).background(Color(0xFF1F242B)).clickable { Core.answerConfirm(true) }.padding(horizontal = 16.dp, vertical = 8.dp))
-        Text("No", color = Color(0xFF1A1306), fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp)
+        Text(tr("No"), color = Color(0xFF1A1306), fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp)
             .clip(RoundedCornerShape(50)).clickable { Core.answerConfirm(false) }.padding(horizontal = 12.dp, vertical = 8.dp))
     }
 }
@@ -142,7 +144,7 @@ fun ConfirmBar(modifier: Modifier = Modifier) {
 @Composable
 fun ModeChip(modifier: Modifier = Modifier) {
     val auto = dev.nexus.assistant.core.Prefs.autoMode
-    Text(if (auto) "⚡ Auto" else "Manuale", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+    Text(if (auto) tr("⚡ Auto") else tr("Manuale"), fontSize = 13.sp, fontWeight = FontWeight.Bold,
         color = if (auto) Color(0xFF1A1306) else Look.theme.ink,
         modifier = modifier.clip(RoundedCornerShape(50)).background(if (auto) Color(0xFFFFC861) else chipColor())
             .clickable { dev.nexus.assistant.core.Prefs.autoMode = !auto; dev.nexus.assistant.core.Prefs.save() }

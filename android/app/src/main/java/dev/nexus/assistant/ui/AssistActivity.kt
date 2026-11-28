@@ -1,5 +1,7 @@
 package dev.nexus.assistant.ui
 
+import dev.nexus.assistant.core.tr
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -96,15 +98,15 @@ class AssistActivity : ComponentActivity() {
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (Prefs.providers.isEmpty()) {
-                        Text("Prima configura NEXUS", color = th.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text("Apri l'app e aggiungi un cervello (il tuo PC o una chiave API).", color = th.inkSoft, textAlign = TextAlign.Center)
-                        Text("Apri NEXUS", color = Look.led, fontWeight = FontWeight.Bold, modifier = Modifier.clickable {
+                        Text(tr("Prima configura NEXUS"), color = th.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(tr("Apri l'app e aggiungi un cervello (il tuo PC o una chiave API)."), color = th.inkSoft, textAlign = TextAlign.Center)
+                        Text(tr("Apri NEXUS"), color = Look.led, fontWeight = FontWeight.Bold, modifier = Modifier.clickable {
                             startActivity(Intent(this@AssistActivity, MainActivity::class.java)); finish() }.padding(8.dp))
                         return@Column
                     }
                     Helmet(Modifier.fillMaxWidth(if (tablet) .5f else .62f))
                     androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) { StatusLine(); androidx.compose.foundation.layout.Spacer(Modifier.padding(6.dp)); ModeChip() }
-                    if (Core.transcript.isNotBlank()) Text("Tu: " + Core.transcript, color = th.inkSoft, fontSize = 14.sp, textAlign = TextAlign.Center)
+                    if (Core.transcript.isNotBlank()) Text(tr("Tu: ") + Core.transcript, color = th.inkSoft, fontSize = 14.sp, textAlign = TextAlign.Center)
                     if (Core.sayText.isNotEmpty())
                         Subtitle(th.ink, th.inkSoft.copy(alpha = .4f), TextStyle(fontFamily = FontFamily.Monospace, fontSize = 20.sp,
                             fontWeight = FontWeight.Bold, textAlign = TextAlign.Center))

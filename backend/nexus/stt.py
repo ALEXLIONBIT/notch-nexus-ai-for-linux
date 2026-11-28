@@ -5,6 +5,7 @@ import os
 import re
 
 import numpy as np
+from .i18n import lang as i18n_lang
 
 # frasi che whisper "inventa" sul silenzio
 HALLUCINATIONS = re.compile(r"(amara\.org|sottotitoli|grazie per la visione|iscriviti al canale|"
@@ -96,7 +97,7 @@ class Stt:
                 self.model = WhisperModel(name, device="cuda", compute_type="int8_float16")
                 # prova vera (senza VAD) così l'encoder usa davvero cuBLAS/cuDNN
                 noise = (np.random.randn(16000 * 2) * 0.05).astype(np.float32)
-                list(self.model.transcribe(noise, language="it", vad_filter=False)[0])
+                list(self.model.transcribe(noise, language=i18n_lang(self.cfg), vad_filter=False)[0])
                 self.device = "cuda"
             except Exception as e:
                 print("whisper su GPU non disponibile, uso la CPU:", str(e)[:120])
@@ -136,7 +137,7 @@ class Stt:
         if peak > 1e-3:                                   # volume normalizzato: microfoni bassi capiscono meglio
             audio = audio / peak * 0.9
         segs, _ = self.model.transcribe(
-            audio, language=self.cfg["language"], beam_size=3,
+            audio, language=i18n_lang(self.cfg), beam_size=3,
             vad_filter=True, condition_on_previous_text=False, no_speech_threshold=0.5,
             initial_prompt=self.prompt())
         text = " ".join(s.text.strip() for s in segs if s.no_speech_prob < 0.7).strip()

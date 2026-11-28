@@ -1,5 +1,7 @@
 package dev.nexus.assistant.ui
 
+import dev.nexus.assistant.core.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -109,11 +111,11 @@ fun ColorDialog(title: String, initial: Int, allowReset: Boolean, onPick: (Int) 
                 }
             }
             Spacer(Modifier.height(12.dp))
-            OutlinedTextField(hex, { hex = it }, label = { Text("Codice colore (#RRGGBB)") }, singleLine = true)
+            OutlinedTextField(hex, { hex = it }, label = { Text(tr("Codice colore (#RRGGBB)")) }, singleLine = true)
         }
     }, confirmButton = {
-        TextButton({ runCatching { onPick(android.graphics.Color.parseColor(hex.trim().let { if (it.startsWith("#")) it else "#$it" })) }; onDismiss() }) { Text("Usa") }
-    }, dismissButton = { if (allowReset) TextButton({ onReset(); onDismiss() }) { Text("Colore del tema") } })
+        TextButton({ runCatching { onPick(android.graphics.Color.parseColor(hex.trim().let { if (it.startsWith("#")) it else "#$it" })) }; onDismiss() }) { Text(tr("Usa")) }
+    }, dismissButton = { if (allowReset) TextButton({ onReset(); onDismiss() }) { Text(tr("Colore del tema")) } })
 }
 
 // ====================================================================== ASPETTO
@@ -132,7 +134,7 @@ fun LookScreen(tablet: Boolean) {
         }
     } else {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
-            Text("Aspetto", color = Look.theme.ink, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+            Text(tr("Aspetto"), color = Look.theme.ink, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.height(10.dp))
             preview(Modifier.fillMaxWidth().height(230.dp))
             LookOptions { editor = true }
@@ -145,7 +147,7 @@ fun LookScreen(tablet: Boolean) {
 private fun LookOptions(openEditor: () -> Unit) {
     val th = Look.theme
     var picking by remember { mutableStateOf("") }
-    SectionTitle("Tema")
+    SectionTitle(tr("Tema"))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         THEMES.forEach { t ->
             Column(Modifier.width(104.dp).clip(RoundedCornerShape(16.dp)).background(t.bg)
@@ -162,11 +164,11 @@ private fun LookOptions(openEditor: () -> Unit) {
             }
         }
     }
-    SectionTitle("Colori")
-    ColorRow("Principale (occhi)", Look.led, true) { picking = "led" }
-    ColorRow("Secondario (bocca, antenne)", Look.accent, Prefs.accent != 0) { picking = "accent" }
-    ColorRow("Guscio", Look.shellMid, Prefs.shellCustom != 0) { picking = "shell" }
-    ColorRow("Sfondo", Look.bg, Prefs.bgCustom != 0) { picking = "bg" }
+    SectionTitle(tr("Colori"))
+    ColorRow(tr("Principale (occhi)"), Look.led, true) { picking = "led" }
+    ColorRow(tr("Secondario (bocca, antenne)"), Look.accent, Prefs.accent != 0) { picking = "accent" }
+    ColorRow(tr("Guscio"), Look.shellMid, Prefs.shellCustom != 0) { picking = "shell" }
+    ColorRow(tr("Sfondo"), Look.bg, Prefs.bgCustom != 0) { picking = "bg" }
     if (picking.isNotEmpty()) ColorDialog(
         title = mapOf("led" to "Colore principale", "accent" to "Colore secondario", "shell" to "Guscio", "bg" to "Sfondo")[picking]!!,
         initial = when (picking) { "led" -> Prefs.led; "accent" -> Look.accent.toArgbInt(); "shell" -> Look.shellMid.toArgbInt(); else -> Look.bg.toArgbInt() },
@@ -175,37 +177,37 @@ private fun LookOptions(openEditor: () -> Unit) {
         onReset = { when (picking) { "accent" -> Prefs.accent = 0; "shell" -> Prefs.shellCustom = 0; else -> Prefs.bgCustom = 0 }; Prefs.save() },
         onDismiss = { picking = "" })
 
-    SectionTitle("Faccia")
-    PrimaryButton("Disegna il tuo robot", Modifier.fillMaxWidth()) { openEditor() }
-    Label("Occhi")
+    SectionTitle(tr("Faccia"))
+    PrimaryButton(tr("Disegna il tuo robot"), Modifier.fillMaxWidth()) { openEditor() }
+    Label(tr("Occhi"))
     Chips(listOf("tondi", "quadrati", "linee", "triangoli", "cuori", "disegnati"),
-        listOf("Tondi", "Quadrati", "Linee", "Triangoli", "Cuori", "Disegnati da te"), Prefs.eyeStyle) { Prefs.eyeStyle = it; Prefs.save() }
-    Label("Bocca")
+        listOf(tr("Tondi"), tr("Quadrati"), tr("Linee"), tr("Triangoli"), tr("Cuori"), tr("Disegnati da te")), Prefs.eyeStyle) { Prefs.eyeStyle = it; Prefs.save() }
+    Label(tr("Bocca"))
     Chips(listOf("sorriso", "linea", "o", "zigzag", "disegnata"),
-        listOf("Sorriso", "Linea", "Tonda", "Zig zag", "Disegnata da te"), Prefs.mouthStyle) { Prefs.mouthStyle = it; Prefs.save() }
+        listOf(tr("Sorriso"), tr("Linea"), tr("Tonda"), tr("Zig zag"), tr("Disegnata da te")), Prefs.mouthStyle) { Prefs.mouthStyle = it; Prefs.save() }
     Label("LED")
-    Chips(listOf("tondi", "quadrati"), listOf("Tondi", "Quadrati (pixel)"), Prefs.dotShape) { Prefs.dotShape = it; Prefs.save() }
-    Label("Bagliore ${(Prefs.glow * 100).toInt()}%")
+    Chips(listOf("tondi", "quadrati"), listOf(tr("Tondi"), tr("Quadrati (pixel)")), Prefs.dotShape) { Prefs.dotShape = it; Prefs.save() }
+    Label(tr("Bagliore {}%", (Prefs.glow * 100).toInt()))
     Slider(Prefs.glow, { Prefs.glow = it }, onValueChangeFinished = { Prefs.save() },
         colors = SliderDefaults.colors(thumbColor = th.ink, activeTrackColor = th.ink))
 
-    SectionTitle("Corpo")
-    Label("Forma del casco")
-    Chips(listOf("capsula", "tondo", "tv", "cubo"), listOf("Capsula", "Tondo", "TV", "Cubo"), Prefs.helmetShape) { Prefs.helmetShape = it; Prefs.save() }
-    Label("Antenna")
-    Chips(listOf("nessuna", "una", "due"), listOf("Nessuna", "Una", "Due"), Prefs.antenna) { Prefs.antenna = it; Prefs.save() }
-    Label("Orecchie")
-    Chips(listOf("si", "no"), listOf("Sì", "No"), if (Prefs.ears) "si" else "no") { Prefs.ears = it == "si"; Prefs.save() }
+    SectionTitle(tr("Corpo"))
+    Label(tr("Forma del casco"))
+    Chips(listOf("capsula", "tondo", "tv", "cubo"), listOf(tr("Capsula"), tr("Tondo"), "TV", tr("Cubo")), Prefs.helmetShape) { Prefs.helmetShape = it; Prefs.save() }
+    Label(tr("Antenna"))
+    Chips(listOf("nessuna", "una", "due"), listOf(tr("Nessuna"), tr("Una"), tr("Due")), Prefs.antenna) { Prefs.antenna = it; Prefs.save() }
+    Label(tr("Orecchie"))
+    Chips(listOf("si", "no"), listOf(tr("Sì"), tr("No")), if (Prefs.ears) "si" else "no") { Prefs.ears = it == "si"; Prefs.save() }
 
-    SectionTitle("Voce")
-    Label("Velocità %.2f×".format(Prefs.speechRate))
+    SectionTitle(tr("Voce"))
+    Label(tr("Velocità %.2f×").format(Prefs.speechRate))
     Slider(Prefs.speechRate, { Prefs.speechRate = it }, valueRange = .6f..1.8f, onValueChangeFinished = { Prefs.save() },
         colors = SliderDefaults.colors(thumbColor = th.ink, activeTrackColor = th.ink))
-    Label("Tono (più basso = più robot) %.2f".format(Prefs.speechPitch))
+    Label(tr("Tono (più basso = più robot) %.2f").format(Prefs.speechPitch))
     Slider(Prefs.speechPitch, { Prefs.speechPitch = it }, valueRange = .5f..1.5f, onValueChangeFinished = { Prefs.save() },
         colors = SliderDefaults.colors(thumbColor = th.ink, activeTrackColor = th.ink))
-    Label("Riascolta da solo se ti fa una domanda")
-    Chips(listOf("si", "no"), listOf("Sì", "No"), if (Prefs.autoListen) "si" else "no") { Prefs.autoListen = it == "si"; Prefs.save() }
+    Label(tr("Riascolta da solo se ti fa una domanda"))
+    Chips(listOf("si", "no"), listOf(tr("Sì"), tr("No")), if (Prefs.autoListen) "si" else "no") { Prefs.autoListen = it == "si"; Prefs.save() }
     Spacer(Modifier.height(30.dp))
 }
 
@@ -217,9 +219,9 @@ private fun ColorRow(label: String, color: Color, custom: Boolean, onClick: () -
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(label, color = th.ink, fontWeight = FontWeight.Bold)
-            Text(if (custom) "#%06X".format(color.toArgbInt() and 0xFFFFFF) else "Quello del tema", color = th.inkSoft, fontSize = 12.sp)
+            Text(if (custom) "#%06X".format(color.toArgbInt() and 0xFFFFFF) else tr("Quello del tema"), color = th.inkSoft, fontSize = 12.sp)
         }
-        SoftButton("Cambia") { onClick() }
+        SoftButton(tr("Cambia")) { onClick() }
     }
 }
 
@@ -279,10 +281,10 @@ fun EditorScreen(tablet: Boolean, onDone: () -> Unit) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Disegna il tuo robot", color = th.ink, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-            PrimaryButton("Fatto") { Prefs.save(); onDone() }
+            Text(tr("Disegna il tuo robot"), color = th.ink, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+            PrimaryButton(tr("Fatto")) { Prefs.save(); onDone() }
         }
-        Text("Scegli un colore e trascina sui LED. Tocca di nuovo un colore per cambiarlo.", color = th.inkSoft, fontSize = 13.sp)
+        Text(tr("Scegli un colore e trascina sui LED. Tocca di nuovo un colore per cambiarlo."), color = th.inkSoft, fontSize = 13.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             for (i in 0..8) {
                 Box(Modifier.size(38.dp).clip(CircleShape).background(if (i == 0) Color.Transparent else Color(Prefs.paletteColor(i)))
@@ -292,31 +294,31 @@ fun EditorScreen(tablet: Boolean, onDone: () -> Unit) {
                 }
             }
         }
-        if (editColor > 0) ColorDialog(if (editColor == 1) "Colore principale" else "Colore $editColor", Prefs.paletteColor(editColor), false,
+        if (editColor > 0) ColorDialog(if (editColor == 1) tr("Colore principale") else tr("Colore {}", editColor), Prefs.paletteColor(editColor), false,
             onPick = { c -> if (editColor == 1) Prefs.led = c else Prefs.palette = Prefs.palette.toMutableList().also { it[editColor - 2] = c }; Prefs.save() },
             onReset = {}, onDismiss = { editColor = -1 })
 
         val eyeBlock: @Composable (Modifier) -> Unit = { m ->
             Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Occhio", color = th.ink, fontWeight = FontWeight.Bold)
+                Text(tr("Occhio"), color = th.ink, fontWeight = FontWeight.Bold)
                 Grid(true, Prefs.EYE_COLS, Prefs.EYE_ROWS, Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SoftButton("Specchia") {
+                    SoftButton(tr("Specchia")) {
                         val a = Prefs.customEye.toCharArray(); val c = Prefs.EYE_COLS
                         for (r in 0 until Prefs.EYE_ROWS) for (x in 0 until c / 2) a[r * c + (c - 1 - x)] = a[r * c + x]
                         Prefs.customEye = String(a); Prefs.save()
                     }
-                    SoftButton("Riempi") { Prefs.customEye = "$brush".repeat(Prefs.EYE_COLS * Prefs.EYE_ROWS); Prefs.save() }
-                    SoftButton("Pulisci") { Prefs.customEye = "0".repeat(Prefs.EYE_COLS * Prefs.EYE_ROWS); Prefs.save() }
+                    SoftButton(tr("Riempi")) { Prefs.customEye = "$brush".repeat(Prefs.EYE_COLS * Prefs.EYE_ROWS); Prefs.save() }
+                    SoftButton(tr("Pulisci")) { Prefs.customEye = "0".repeat(Prefs.EYE_COLS * Prefs.EYE_ROWS); Prefs.save() }
                 }
             }
         }
         val mouthBlock: @Composable (Modifier) -> Unit = { m ->
             Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Bocca", color = th.ink, fontWeight = FontWeight.Bold)
+                Text(tr("Bocca"), color = th.ink, fontWeight = FontWeight.Bold)
                 Grid(false, Prefs.MOUTH_COLS, Prefs.MOUTH_ROWS, Modifier.fillMaxWidth())
-                SoftButton("Pulisci") { Prefs.customMouth = "0".repeat(Prefs.MOUTH_COLS * Prefs.MOUTH_ROWS); Prefs.save() }
-                Text("Anteprima", color = th.ink, fontWeight = FontWeight.Bold)
+                SoftButton(tr("Pulisci")) { Prefs.customMouth = "0".repeat(Prefs.MOUTH_COLS * Prefs.MOUTH_ROWS); Prefs.save() }
+                Text(tr("Anteprima"), color = th.ink, fontWeight = FontWeight.Bold)
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(th.glass).padding(14.dp)) {
                     DotFace(Modifier.fillMaxWidth(), forceMood = "idle")
                 }
@@ -334,9 +336,9 @@ fun BrainScreen() {
     var editing by remember { mutableStateOf<Provider?>(null) }
     var adding by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Cervello", color = th.ink, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
-        Text("Dove gira l'intelligenza: il tuo PC (in casa o via Tailscale), un servizio online con chiave API, " +
-            "oppure un modello che gira sul telefono, anche senza internet.", color = th.inkSoft, fontSize = 14.sp)
+        Text(tr("Cervello"), color = th.ink, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+        Text(tr("Dove gira l'intelligenza: il tuo PC (in casa o via Tailscale), un servizio online con chiave API, ") +
+            tr("oppure un modello che gira sul telefono, anche senza internet."), color = th.inkSoft, fontSize = 14.sp)
         Prefs.providers.forEach { p ->
             val on = Prefs.active()?.id == p.id
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (on) chipColor() else Color.Transparent)
@@ -350,50 +352,50 @@ fun BrainScreen() {
                     Text(p.name, color = th.ink, fontWeight = FontWeight.Bold)
                     Text("${p.model.ifBlank { "—" }} · ${p.baseUrl.removePrefix("http://").removePrefix("https://")}", color = th.inkSoft, fontSize = 12.sp, maxLines = 1)
                 }
-                SoftButton("Modifica") { editing = p }
+                SoftButton(tr("Modifica")) { editing = p }
             }
         }
-        PrimaryButton("+ Aggiungi cervello", Modifier.fillMaxWidth()) { adding = true }
+        PrimaryButton(tr("+ Aggiungi cervello"), Modifier.fillMaxWidth()) { adding = true }
         Spacer(Modifier.height(8.dp))
         NameSection()
         Spacer(Modifier.height(8.dp))
         DeviceModelsSection()
         Spacer(Modifier.height(8.dp))
-        SectionTitle("Tailscale")
-        Text("Per usare il PC di casa anche fuori casa senza l'app Tailscale: NEXUS si collega da solo alla tua rete Tailscale.",
+        SectionTitle(tr("Tailscale"))
+        Text(tr("Per usare il PC di casa anche fuori casa senza l'app Tailscale: NEXUS si collega da solo alla tua rete Tailscale."),
             color = th.inkSoft, fontSize = 13.sp)
         val tsCtx = androidx.compose.ui.platform.LocalContext.current
         val TsO = dev.nexus.assistant.core.Ts
-        Text("Stato: " + TsO.label + if (TsO.name.isNotBlank()) " (${TsO.name.substringBefore('.')})" else "", color = th.ink, fontSize = 13.sp)
+        Text(tr("Stato: ") + tr(TsO.label) + if (TsO.name.isNotBlank()) " (${TsO.name.substringBefore('.')})" else "", color = th.ink, fontSize = 13.sp)
         androidx.compose.runtime.LaunchedEffect(TsO.authUrl) {
             if (TsO.state == "NeedsLogin" && TsO.authUrl.isNotBlank() && Prefs.tailscale)
                 runCatching { tsCtx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(TsO.authUrl))) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (TsO.state != "Running") SoftButton("Collega", Modifier.weight(1f)) {
+            if (TsO.state != "Running") SoftButton(tr("Collega"), Modifier.weight(1f)) {
                 Prefs.tailscale = true; Prefs.save(); TsO.start(tsCtx, "nexus-telefono")
-            } else SoftButton("Scollega", Modifier.weight(1f)) { TsO.logout(); Prefs.tailscale = false; Prefs.save() }
+            } else SoftButton(tr("Scollega"), Modifier.weight(1f)) { TsO.logout(); Prefs.tailscale = false; Prefs.save() }
             val tsScope = androidx.compose.runtime.rememberCoroutineScope()
-            SoftButton("Collega anche l'orologio", Modifier.weight(1f)) {
+            SoftButton(tr("Collega anche l'orologio"), Modifier.weight(1f)) {
                 tsScope.launch {
                     dev.nexus.assistant.core.WatchSync.status = runCatching {
                         val nodes = com.google.android.gms.wearable.Wearable.getNodeClient(tsCtx).connectedNodes.await()
-                        if (nodes.isEmpty()) "Nessun orologio collegato" else {
+                        if (nodes.isEmpty()) tr("Nessun orologio collegato") else {
                             nodes.forEach { com.google.android.gms.wearable.Wearable.getMessageClient(tsCtx).sendMessage(it.id, "/nexus/tailscale", ByteArray(0)).await() }
-                            "Fra poco si apre qui il login per l'orologio: approvalo."
+                            tr("Fra poco si apre qui il login per l'orologio: approvalo.")
                         }
-                    }.getOrElse { "Non riesco: ${it.message?.take(60)}" }
+                    }.getOrElse { tr("Non riesco: {}", it.message?.take(60)) }
                 }
             }
         }
         Spacer(Modifier.height(8.dp))
-        SectionTitle("Orologio Wear OS")
-        Text("Con NEXUS per Wear OS sull'orologio, cervelli e aspetto arrivano da soli. Se non succede, premi qui.",
+        SectionTitle(tr("Orologio Wear OS"))
+        Text(tr("Con NEXUS per Wear OS sull'orologio, cervelli e aspetto arrivano da soli. Se non succede, premi qui."),
             color = th.inkSoft, fontSize = 13.sp)
         val ctx = androidx.compose.ui.platform.LocalContext.current
         val scope = androidx.compose.runtime.rememberCoroutineScope()
-        SoftButton("Invia all'orologio", Modifier.fillMaxWidth()) {
-            dev.nexus.assistant.core.WatchSync.status = "Invio…"
+        SoftButton(tr("Invia all'orologio"), Modifier.fillMaxWidth()) {
+            dev.nexus.assistant.core.WatchSync.status = tr("Invio…")
             scope.launch { dev.nexus.assistant.core.WatchSync.send(ctx) }
         }
         if (dev.nexus.assistant.core.WatchSync.status.isNotBlank())
@@ -417,7 +419,7 @@ private fun ProviderDialog(existing: Provider?, onClose: () -> Unit) {
     fun draft() = Provider(id = existing?.id ?: java.util.UUID.randomUUID().toString().take(8), name = name.ifBlank { pr.label },
         preset = preset, kind = pr.kind, baseUrl = url.trim(), apiKey = key.trim().ifBlank { existing?.apiKey ?: "" }, model = model.trim())
 
-    AlertDialog(onDismissRequest = onClose, title = { Text(if (existing != null) "Modifica cervello" else "Aggiungi cervello") }, text = {
+    AlertDialog(onDismissRequest = onClose, title = { Text(if (existing != null) tr("Modifica cervello") else tr("Aggiungi cervello")) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 PRESETS.forEach { p ->
@@ -429,26 +431,26 @@ private fun ProviderDialog(existing: Provider?, onClose: () -> Unit) {
                 }
             }
             if (pr.hint.isNotBlank()) Text(pr.hint, fontSize = 12.sp, color = Color.Gray)
-            OutlinedTextField(name, { name = it }, label = { Text("Nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(url, { url = it }, label = { Text("Indirizzo (URL)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(name, { name = it }, label = { Text(tr("Nome")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(url, { url = it }, label = { Text(tr("Indirizzo (URL)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(key, { key = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                label = { Text(if (existing?.apiKey?.isNotBlank() == true) "Chiave API (vuoto = tieni quella salvata)"
-                               else if (pr.needsKey) "Chiave API" else "Chiave API (se il server la chiede)") },
+                label = { Text(if (existing?.apiKey?.isNotBlank() == true) tr("Chiave API (vuoto = tieni quella salvata)")
+                               else if (pr.needsKey) tr("Chiave API") else tr("Chiave API (se il server la chiede)")) },
                 visualTransformation = PasswordVisualTransformation())
-            OutlinedTextField(model, { model = it }, label = { Text("Modello") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(model, { model = it }, label = { Text(tr("Modello")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton({ msg = "Carico…"; scope.launch { runCatching { Llm.models(draft()) }.onSuccess { models = it; msg = "${it.size} modelli" }.onFailure { msg = "Errore: ${it.message}" } } }) { Text("Carica modelli") }
-                TextButton({ msg = "Provo…"; scope.launch { runCatching { Llm.models(draft()) }.onSuccess { msg = "Connesso! ${it.size} modelli disponibili" }.onFailure { msg = "Connessione fallita: ${it.message}" } } }) { Text("Prova") }
+                TextButton({ msg = tr("Carico…"); scope.launch { runCatching { Llm.models(draft()) }.onSuccess { models = it; msg = tr("{} modelli", it.size) }.onFailure { msg = tr("Errore: {}", it.message) } } }) { Text(tr("Carica modelli")) }
+                TextButton({ msg = tr("Provo…"); scope.launch { runCatching { Llm.models(draft()) }.onSuccess { msg = tr("Connesso! {} modelli disponibili", it.size) }.onFailure { msg = tr("Connessione fallita: {}", it.message) } } }) { Text(tr("Prova")) }
             }
-            if (msg.isNotBlank()) Text(msg, fontSize = 13.sp, color = if (msg.startsWith("Errore") || msg.startsWith("Connessione fallita")) Color(0xFFFF5A6E) else Color(0xFF3FB27F))
+            if (msg.isNotBlank()) Text(msg, fontSize = 13.sp, color = if (msg.startsWith(tr("Errore")) || msg.startsWith(tr("Connessione fallita"))) Color(0xFFFF5A6E) else Color(0xFF3FB27F))
             if (models.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 180.dp)) {
                 items(models) { m -> Text(m, fontSize = 13.sp, fontWeight = if (m == model) FontWeight.Bold else FontWeight.Normal,
                     modifier = Modifier.fillMaxWidth().clickable { model = m }.padding(vertical = 6.dp)) }
             }
-            if (existing != null && Prefs.providers.size > 1) TextButton({ Prefs.remove(existing.id); onClose() }) { Text("Elimina", color = Color(0xFFFF5A6E)) }
+            if (existing != null && Prefs.providers.size > 1) TextButton({ Prefs.remove(existing.id); onClose() }) { Text(tr("Elimina"), color = Color(0xFFFF5A6E)) }
         }
-    }, confirmButton = { TextButton({ Prefs.upsert(draft(), true); onClose() }) { Text("Salva e usa") } },
-        dismissButton = { TextButton(onClose) { Text("Annulla") } })
+    }, confirmButton = { TextButton({ Prefs.upsert(draft(), true); onClose() }) { Text(tr("Salva e usa")) } },
+        dismissButton = { TextButton(onClose) { Text(tr("Annulla")) } })
 }
 
 
@@ -462,55 +464,55 @@ private fun DeviceModelsSection() {
     val LL = dev.nexus.llama.LocalLlm
     androidx.compose.runtime.LaunchedEffect(Unit) { DB.refresh(ctx) }
     val ram = remember { LL.ramMb(ctx) }
-    SectionTitle("Modelli sul telefono")
-    Text("Girano sul telefono, anche senza internet. Più sono grandi, più sono intelligenti ma lenti. " +
-        "Questo telefono ha ${"%.1f".format(ram / 1024f)} GB di RAM.", color = th.inkSoft, fontSize = 13.sp)
-    if (DB.installed.isNotEmpty()) Label("Sul telefono")
+    SectionTitle(tr("Modelli sul telefono"))
+    Text(tr("Girano sul telefono, anche senza internet. Più sono grandi, più sono intelligenti ma lenti. ") +
+        tr("Questo telefono ha {} GB di RAM.", "%.1f".format(ram / 1024f)), color = th.inkSoft, fontSize = 13.sp)
+    if (DB.installed.isNotEmpty()) Label(tr("Sul telefono"))
     DB.installed.forEach { f ->
         val on = DB.inUse(f)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text((if (on) "● " else "") + DB.pretty(f), color = th.ink, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
-                Text("${LL.fileFor(ctx, f).length() / (1024 * 1024)} MB", color = th.inkSoft, fontSize = 12.sp)
+                Text(tr("{} MB", LL.fileFor(ctx, f).length() / (1024 * 1024)), color = th.inkSoft, fontSize = 12.sp)
             }
-            if (!on) SoftButton("Usa") { DB.use(f) }
+            if (!on) SoftButton(tr("Usa")) { DB.use(f) }
             Spacer(Modifier.width(6.dp))
-            SoftButton("Elimina") { DB.delete(ctx, f) }
+            SoftButton(tr("Elimina")) { DB.delete(ctx, f) }
         }
     }
-    Label("Consigliati")
+    Label(tr("Consigliati"))
     LL.CATALOG.filter { it.file !in DB.installed }.forEach { m ->
         val ok = LL.fits(ctx, m.sizeMb)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(m.name + " · " + m.sizeMb + " MB", color = if (ok) th.ink else th.inkSoft, fontWeight = FontWeight.SemiBold)
-                Text(if (ok) m.note else "Troppo grande per questo telefono", color = th.inkSoft, fontSize = 12.sp)
+                Text(m.name + " · " + m.sizeMb + tr(" MB"), color = if (ok) th.ink else th.inkSoft, fontWeight = FontWeight.SemiBold)
+                Text(if (ok) m.note else tr("Troppo grande per questo telefono"), color = th.inkSoft, fontSize = 12.sp)
             }
-            if (ok) SoftButton(if (DB.busy) "…" else "Scarica") {
+            if (ok) SoftButton(if (DB.busy) "…" else tr("Scarica")) {
                 if (!DB.busy) scope.launch { DB.download(ctx, m.repo, m.file) }
             }
         }
     }
     var q by remember { mutableStateOf("") }
-    Label("Cerca su Hugging Face")
-    NexusField(q, "es. qwen, gemma, llama, phi, mistral") { q = it }
-    SoftButton("Cerca", Modifier.fillMaxWidth()) { if (q.isNotBlank() && !DB.busy) scope.launch { DB.search(q) } }
+    Label(tr("Cerca su Hugging Face"))
+    NexusField(q, tr("es. qwen, gemma, llama, phi, mistral")) { q = it }
+    SoftButton(tr("Cerca"), Modifier.fillMaxWidth()) { if (q.isNotBlank() && !DB.busy) scope.launch { DB.search(q) } }
     DB.results.forEach { r ->
         val ok = LL.fits(ctx, r.sizeMb)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(r.repo.substringAfter('/'), color = th.ink, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                Text("${r.file.substringAfterLast('/')} · ${r.sizeMb} MB" + if (!ok) " · troppo grande" else "",
+                Text(tr("{} · {} MB", r.file.substringAfterLast('/'), r.sizeMb) + if (!ok) tr(" · troppo grande") else "",
                     color = th.inkSoft, fontSize = 12.sp, maxLines = 1)
             }
-            if (ok && r.file.substringAfterLast('/') !in DB.installed) SoftButton("Scarica") {
+            if (ok && r.file.substringAfterLast('/') !in DB.installed) SoftButton(tr("Scarica")) {
                 if (!DB.busy) scope.launch { DB.download(ctx, r.repo, r.file) }
             }
         }
     }
-    if (DB.status.isNotBlank()) Text(DB.status, color = if (DB.status.startsWith("Errore")) Color(0xFFFF5A6E) else th.ink, fontSize = 13.sp)
+    if (DB.status.isNotBlank()) Text(DB.status, color = if (DB.status.startsWith(tr("Errore"))) Color(0xFFFF5A6E) else th.ink, fontSize = 13.sp)
     if (DB.pct >= 0) androidx.compose.material3.LinearProgressIndicator(progress = { DB.pct / 100f }, modifier = Modifier.fillMaxWidth(), color = Look.led)
-    if (DB.busy && DB.pct >= 0) SoftButton("Annulla", Modifier.fillMaxWidth()) { DB.cancel() }
+    if (DB.busy && DB.pct >= 0) SoftButton(tr("Annulla"), Modifier.fillMaxWidth()) { DB.cancel() }
 }
 
 /** Chat salvate: cerca, apri (si continua a parlare da dove eri rimasto), nuova, elimina. */
@@ -524,11 +526,11 @@ fun ChatsScreen(onOpen: () -> Unit) {
     val list = remember(q, refresh, dev.nexus.assistant.core.Core.chat.size) { C.list(ctx, q) }
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Chat", color = th.ink, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-            PrimaryButton("+ Nuova") { dev.nexus.assistant.core.Core.newChat(); onOpen() }
+            Text(tr("Chat"), color = th.ink, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+            PrimaryButton(tr("+ Nuova")) { dev.nexus.assistant.core.Core.newChat(); onOpen() }
         }
-        NexusField(q, "Cerca nelle chat") { q = it }
-        if (list.isEmpty()) Text(if (q.isBlank()) "Ancora nessuna chat: parla o scrivi a NEXUS." else "Nessuna chat con “$q”",
+        NexusField(q, tr("Cerca nelle chat")) { q = it }
+        if (list.isEmpty()) Text(if (q.isBlank()) tr("Ancora nessuna chat: parla o scrivi a NEXUS.") else tr("Nessuna chat con “{}”", q),
             color = th.inkSoft, fontSize = 14.sp, modifier = Modifier.padding(top = 20.dp))
         androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(list.size) { i ->
@@ -568,26 +570,26 @@ private fun NameSection() {
     var msg by remember { mutableStateOf("") }
     val perms = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { W.start(ctx) }
-    SectionTitle("Nome")
-    Text("Dagli il nome che vuoi: si presenta così e, con l'ascolto sempre attivo, si sveglia quando lo chiami.",
+    SectionTitle(tr("Nome"))
+    Text(tr("Dagli il nome che vuoi: si presenta così e, con l'ascolto sempre attivo, si sveglia quando lo chiami."),
         color = th.inkSoft, fontSize = 13.sp)
-    NexusField(name, "Come si chiama (es. Marco, Jarvis, Robo)") { name = it.take(30) }
+    NexusField(name, tr("Come si chiama (es. Marco, Jarvis, Robo)")) { name = it.take(30) }
     if (name.trim().isNotBlank() && name.trim() != Prefs.agentName)
-        SoftButton("Salva il nome", Modifier.fillMaxWidth()) {
+        SoftButton(tr("Salva il nome"), Modifier.fillMaxWidth()) {
             Prefs.agentName = name.trim(); Prefs.save()
             if (W.running) { W.stop(ctx); W.start(ctx) }
         }
     var pers by remember { mutableStateOf(Prefs.personality) }
-    Label("Personalità")
+    Label(tr("Personalità"))
     OutlinedTextField(pers, { pers = it.take(1200) }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 5,
-        placeholder = { Text("Es. Sei simpatico e ironico, mi chiami capo e vai dritto al punto.", color = th.inkSoft) },
+        placeholder = { Text(tr("Es. Sei simpatico e ironico, mi chiami capo e vai dritto al punto."), color = th.inkSoft) },
         colors = OutlinedTextFieldDefaults.colors(focusedTextColor = th.ink, unfocusedTextColor = th.ink,
             focusedBorderColor = Look.led, unfocusedBorderColor = th.inkSoft.copy(alpha = .4f), cursorColor = Look.led))
-    if (pers != Prefs.personality) SoftButton("Salva la personalità", Modifier.fillMaxWidth()) { Prefs.personality = pers.trim(); Prefs.save() }
+    if (pers != Prefs.personality) SoftButton(tr("Salva la personalità"), Modifier.fillMaxWidth()) { Prefs.personality = pers.trim(); Prefs.save() }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Ascolto sempre attivo", color = th.ink, fontWeight = FontWeight.SemiBold)
-            Text(if (W.running) "Di' “Ehi ${Prefs.agentName}” anche a schermo spento" else "Spento: si attiva col tasto o aprendo l'app",
+            Text(tr("Ascolto sempre attivo"), color = th.ink, fontWeight = FontWeight.SemiBold)
+            Text(if (W.running) tr("Di' “Ehi {}” anche a schermo spento", Prefs.agentName) else tr("Spento: si attiva col tasto o aprendo l'app"),
                 color = th.inkSoft, fontSize = 12.sp)
         }
         androidx.compose.material3.Switch(checked = Prefs.wakeAlways, onCheckedChange = { on ->
@@ -595,19 +597,19 @@ private fun NameSection() {
             if (!on) { W.stop(ctx); msg = ""; return@Switch }
             scope.launch {
                 if (!dev.nexus.whisper.WhisperNative.ready(ctx)) {
-                    msg = "Scarico il riconoscimento vocale…"
+                    msg = tr("Scarico il riconoscimento vocale…")
                     val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        runCatching { dev.nexus.whisper.WhisperNative.download(ctx) { mb, tot -> msg = "Scarico il riconoscimento vocale… $mb / $tot MB" } }
+                        runCatching { dev.nexus.whisper.WhisperNative.download(ctx) { mb, tot -> msg = tr("Scarico il riconoscimento vocale… {} / {} MB", mb, tot) } }
                     }
-                    if (r.isFailure) { msg = "Errore: ${r.exceptionOrNull()?.message}"; Prefs.wakeAlways = false; Prefs.save(); return@launch }
+                    if (r.isFailure) { msg = tr("Errore: {}", r.exceptionOrNull()?.message); Prefs.wakeAlways = false; Prefs.save(); return@launch }
                 }
-                msg = "Consuma un po' di batteria: Android mostra una notifica fissa finché è acceso."
+                msg = tr("Consuma un po' di batteria: Android mostra una notifica fissa finché è acceso.")
                 val need = mutableListOf(android.Manifest.permission.RECORD_AUDIO)
                 if (android.os.Build.VERSION.SDK_INT >= 33) need += android.Manifest.permission.POST_NOTIFICATIONS
                 perms.launch(need.toTypedArray())
             }
         }, colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Look.led))
     }
-    if (msg.isNotBlank()) Text(msg, color = if (msg.startsWith("Errore")) Color(0xFFFF5A6E) else th.inkSoft, fontSize = 12.sp)
-    if (W.lastHeard.isNotBlank()) Text("Ultima volta ho sentito: “${W.lastHeard}”", color = th.inkSoft, fontSize = 12.sp)
+    if (msg.isNotBlank()) Text(msg, color = if (msg.startsWith(tr("Errore"))) Color(0xFFFF5A6E) else th.inkSoft, fontSize = 12.sp)
+    if (W.lastHeard.isNotBlank()) Text(tr("Ultima volta ho sentito: “{}”", W.lastHeard), color = th.inkSoft, fontSize = 12.sp)
 }

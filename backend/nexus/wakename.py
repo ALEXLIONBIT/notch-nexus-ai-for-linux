@@ -11,6 +11,7 @@ import threading
 import unicodedata
 
 import numpy as np
+from .i18n import lang as i18n_lang
 
 # saluti che devono precedere il nome ("Ehi Robot", "Hey Robot"); "i" e "e" perché Whisper spesso scrive così "ehi"
 GREET = {"ehi", "ei", "hey", "hei", "ehy", "ey", "eh", "e", "ai", "hai", "ay", "ok", "okay", "oi", "i", "he", "hej", "ciao"}
@@ -172,7 +173,7 @@ class NameSpotter:
                     on_hit("…" if more else "", audio)
                     return
             find = match_anywhere if during else match
-            text = self._text(audio, self.cfg.get("language", "it"))
+            text = self._text(audio, i18n_lang(self.cfg))
             ok, rest = find(text, name)
             if not ok and dur <= 2.5:                        # "Hey Robot" detto all'inglese
                 text_en = self._text(audio, "en")

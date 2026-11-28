@@ -7,7 +7,7 @@ from datetime import datetime
 
 
 SYSTEM = """Ti chiami {name}: sei un assistente robot futuristico che vive dentro il computer {owner} \
-({os}). Parli SEMPRE in italiano, in modo amichevole e diretto.
+({os}). Parli SEMPRE in {lang}, in modo amichevole e diretto.
 Le tue risposte vengono lette a voce: massimo 2 frasi brevi, niente elenchi, niente markdown, niente emoji.
 NON chiudere con domande di cortesia ("vuoi altro?", "cosa vuoi guardare?"): fai una domanda SOLO se ti manca \
 un'informazione indispensabile per finire il compito. Altrimenti termina con una frase affermativa.
@@ -82,9 +82,8 @@ class Brain:
         Se il cervello scelto non risponde, propone di passare a quello locale e riprova."""
         ctx = task.ctx or self.ctx
         try:
-            prov = self.provider()
-            prov.status = lambda text: ctx.step("🦙", text)     # es. "Avvio il modello con llama.cpp…"
-            return prov.chat(messages, self.tools.schemas, lambda: task.cancelled)
+            # llama.cpp lavora in silenzio: nel notch resta solo "ci penso" (i dettagli vanno nel log)
+            return self.provider().chat(messages, self.tools.schemas, lambda: task.cancelled)
         except Cancelled:
             raise
         except Exception as e:
@@ -150,9 +149,12 @@ class Brain:
         # (istruzioni + descrizione dei tool sono migliaia di token). L'ora va nel messaggio dell'utente.
         now = datetime.now().strftime("%A %d %B %Y")
         from .osys import os_name
+        from .i18n import lang_name, lang as cur_lang
         system = SYSTEM.format(
-            now=now, os=os_name(), name=(self.cfg.get("agent_name") or "Nexus").strip(),
+            now=now, os=os_name(), name=(self.cfg.get("agent_name") or "Nexus").strip(), lang=lang_name(self.cfg),
             owner=f"di {self.cfg['user_name']}" if self.cfg.get("user_name") else "dell'utente")
+        if cur_lang(self.cfg) != "it":              # istruzioni scritte in italiano, risposte nella lingua dell'utente
+            system += f"\n\nIMPORTANT: always talk to the user in {lang_name(self.cfg)}, never in Italian."
         system += personality_text(self.cfg.get("personality", ""))
         from .tools import REGISTRY
         if "browser_navigate" in REGISTRY:

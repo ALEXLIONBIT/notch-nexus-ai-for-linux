@@ -40,7 +40,7 @@ Item {
     property var perms: ({ uinput: true, mic: true, ocr: true, pkexec: true, text: "", ok: true })
     property bool permsSeen: false
     property var browserMcp: ({ state: "off", browser: "", text: "" })
-    property var wakeVoice: ({ ready: false, step: 0, text: "" })   // la tua voce come parola di attivazione       // primo avvio su Linux: passo "Permessi" già visto
+    property var wakeVoice: ({ ready: false, step: 0, text: "" })   // la tua voce come parola di attivazione       // primo avvio su Linux: passo tr.t("Permessi") già visto
     property var tasks: []              // compiti in corso (più di uno insieme): {id, text, desktop, step, waiting}
     property int curDesktop: 0
     property string toastText: ""
@@ -117,27 +117,27 @@ Item {
 
     // ---- temi ----
     readonly property var themes: ({
-        perla:     { name: "Perla",     dark: false, bg: "#e9ecef", bgDeep: "#d3d9df", glow: "#fbfcfd",
+        perla:     { name: tr.t("Perla"),     dark: false, bg: "#e9ecef", bgDeep: "#d3d9df", glow: "#fbfcfd",
                      shellTop: "#ffffff", shellMid: "#f6f7f8", shellBot: "#dfe3e8", shellLine: "#00000000",
                      shadow: "#8a96a3", shadowOp: 0.45, ink: "#1f242b", inkSoft: "#6b7581",
                      led: "#9be7ff", ledOff: "#141a22", glass: "#07090d", font: "Manrope", deco: "" },
-        grafite:   { name: "Grafite",   dark: true, bg: "#16181c", bgDeep: "#0d0f12", glow: "#22262d",
+        grafite:   { name: tr.t("Grafite"),   dark: true, bg: "#16181c", bgDeep: "#0d0f12", glow: "#22262d",
                      shellTop: "#3a3f48", shellMid: "#2a2e35", shellBot: "#202329", shellLine: "#00000000",
                      shadow: "#000000", shadowOp: 0.8, ink: "#eef1f4", inkSoft: "#8d96a1",
                      led: "#9be7ff", ledOff: "#141a22", glass: "#07090d", font: "Manrope", deco: "" },
-        oled:      { name: "OLED",      dark: true, bg: "#000000", bgDeep: "#000000", glow: "#000000",
+        oled:      { name: tr.t("OLED"),      dark: true, bg: "#000000", bgDeep: "#000000", glow: "#000000",
                      shellTop: "#0a0a0a", shellMid: "#050505", shellBot: "#000000", shellLine: "#262626",
                      shadow: "#000000", shadowOp: 0.0, ink: "#ffffff", inkSoft: "#5c5c5c",
                      led: "#ffffff", ledOff: "#0a0a0a", glass: "#000000", font: "Manrope", deco: "" },
-        natale:    { name: "Natale",    dark: true, bg: "#0f2a1f", bgDeep: "#06150e", glow: "#1d4a35",
+        natale:    { name: tr.t("Natale"),    dark: true, bg: "#0f2a1f", bgDeep: "#06150e", glow: "#1d4a35",
                      shellTop: "#ffffff", shellMid: "#f4f0e8", shellBot: "#d8cfbf", shellLine: "#00000000",
                      shadow: "#000000", shadowOp: 0.55, ink: "#fff6e6", inkSoft: "#9fbfae",
                      led: "#ffd27a", ledOff: "#1a1410", glass: "#0a0806", font: "Manrope", deco: "natale" },
-        halloween: { name: "Halloween", dark: true, bg: "#170c24", bgDeep: "#090510", glow: "#2e1846",
+        halloween: { name: tr.t("Halloween"), dark: true, bg: "#170c24", bgDeep: "#090510", glow: "#2e1846",
                      shellTop: "#ffab4a", shellMid: "#f07a1a", shellBot: "#a8470a", shellLine: "#00000000",
                      shadow: "#000000", shadowOp: 0.7, ink: "#ffe8d2", inkSoft: "#a08cb6",
                      led: "#ffb02e", ledOff: "#1c0f06", glass: "#0d0603", font: "Manrope", deco: "halloween" },
-        plasma:    { name: "KDE Plasma", dark: true, bg: "#1b1e20", bgDeep: "#141618", glow: "#2a2e32",
+        plasma:    { name: tr.t("KDE Plasma"), dark: true, bg: "#1b1e20", bgDeep: "#141618", glow: "#2a2e32",
                      shellTop: "#4d5257", shellMid: "#31363b", shellBot: "#232629", shellLine: "#3daee9",
                      shadow: "#000000", shadowOp: 0.6, ink: "#fcfcfc", inkSoft: "#a1a9b1",
                      led: "#3daee9", ledOff: "#16191b", glass: "#0b0d0e", font: "Noto Sans", deco: "" }
@@ -174,21 +174,21 @@ Item {
                                       : st === "listening" ? listenRed
                                       : (st === "thinking" || st === "acting") ? thinkAmber : accentColor
 
-    readonly property string statusText: !connected ? "Non trovo il cervello, riprovo…"
-        : st === "listening" ? "Ti ascolto"
-        : st === "thinking" ? (detail === "Trascrivo…" ? "Ho capito, un attimo" : "Ci penso")
-        : st === "acting" ? (detail || "Lo faccio")
-        : st === "speaking" ? "Sto parlando"
-        : st === "loading" ? (detail || "Mi sto accendendo")
-        : st === "error" ? (detail || "Qualcosa è andato storto")
-        : (detail || "Pronto")
+    readonly property string statusText: !connected ? tr.t("Non trovo il cervello, riprovo…")
+        : st === "listening" ? tr.t("Ti ascolto")
+        : st === "thinking" ? (detail === "Trascrivo…" ? tr.t("Ho capito, un attimo") : tr.t("Ci penso"))
+        : st === "acting" ? (detail || tr.t("Lo faccio"))
+        : st === "speaking" ? tr.t("Sto parlando")
+        : st === "loading" ? (detail || tr.t("Mi sto accendendo"))
+        : st === "error" ? (detail || tr.t("Qualcosa è andato storto"))
+        : (detail || tr.t("Pronto"))
 
     ListModel { id: stepsModel }
 
     function send(t, d) { nexus.send(t, d || {}) }
     // Ctrl+V nella chat: file o immagine negli appunti → allegati (lista vuota = solo testo, incolla normale)
     function pasteFiles() { return clip.pasteFiles() }
-    function copy(t) { clip.copy(t); toast("Copiato") }
+    function copy(t) { clip.copy(t); toast(tr.t("Copiato")) }
     function toast(t) { toastText = t; toastOff.interval = 1600; toastOff.restart() }
     Timer { id: toastOff; interval: 1600; onTriggered: store.toastText = "" }
 
@@ -226,7 +226,7 @@ Item {
                 stepsModel.append({ icon: d.icon, text: d.text })
                 while (stepsModel.count > 5) stepsModel.remove(0)
                 break
-            case "image": store.image = "file:///" + d.path.replace(/\\/g, "/").replace(/^\/+/, "") + "?t=" + Date.now(); break
+            case "image": store.image = "file:///" + d.path.replace(/\\/g, "/").replace(/^\/+/, "") + tr.t("?t=") + Date.now(); break
             case "tasks": store.tasks = d.list || []; store.curDesktop = d.current || 0; break
             case "tailscale": store.tailscale = d; break
             case "perms": store.perms = d; break
@@ -255,7 +255,7 @@ Item {
             case "models": store.models = d; break
             case "models_search": store.modelResults = d.results; store.vramGb = d.vram_gb; store.modelSearching = false; break
             case "model_progress": store.modelProgress = d; break
-            case "provider_models": store.providerModels = d.models; store.providerMsg = d.models.length + " modelli trovati"; store.providerOk = true; break
+            case "provider_models": store.providerModels = d.models; store.providerMsg = d.models.length + tr.t(" modelli trovati"); store.providerOk = true; break
             case "provider_result": store.providerMsg = d.text; store.providerOk = d.ok; break
             case "session":
                 if (d.start) {

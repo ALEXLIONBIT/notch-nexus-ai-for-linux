@@ -56,7 +56,7 @@ DEFAULTS = {
     "wake_enabled": True,
     "stt_model": "large-v3-turbo",
     "stt_device": "auto",            # auto | cuda | cpu
-    "language": "it",
+    "language": "auto",                  # auto = lingua del sistema operativo (vedi i18n.py)
     # voce
     "voice": "it_IT-paola-medium",
     "voice_speed": 1.0,                  # >1 più veloce
@@ -85,6 +85,10 @@ class Config(dict):
                 print("config.json non valido:", e)
         for d in (DATA, CACHE, VOICES_DIR, CONFIG_FILE.parent):
             d.mkdir(parents=True, exist_ok=True)
+        if not self.get("language_auto"):              # prima della 0.9 "it" era scritto da solo: ora segue il sistema
+            if self.get("language") == "it":
+                self["language"] = "auto"
+            self["language_auto"] = True
         if not self["providers"]:                      # migrazione: il vecchio setup diventa il provider "local"
             from .providers import DEFAULT_PROVIDER
             p = dict(DEFAULT_PROVIDER, base_url=self["ollama_host"], model=self["model"])

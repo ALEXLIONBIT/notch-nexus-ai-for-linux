@@ -62,10 +62,10 @@ object WatchSync {
                 dataMap.putLong("t", System.currentTimeMillis())
             }.asPutDataRequest().setUrgent()
             Wearable.getDataClient(ctx).putDataItem(req).await()
-            status = if (nodes.isEmpty()) "Nessun orologio collegato adesso: le impostazioni arriveranno quando si collega."
+            status = if (nodes.isEmpty()) tr("Nessun orologio collegato adesso: le impostazioni arriveranno quando si collega.")
                      else "Inviato a ${nodes.joinToString { it.displayName }}"
         } catch (e: Exception) {
-            if (!quiet) status = "Non riesco: ${e.message?.take(80)} (serve un orologio Wear OS abbinato)"
+            if (!quiet) status = tr("Non riesco: {} (serve un orologio Wear OS abbinato)", e.message?.take(80))
         }
     }
 }

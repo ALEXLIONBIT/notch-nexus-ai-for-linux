@@ -32,14 +32,14 @@ object Sync {
 
     /** Chiede al telefono di mandare subito le impostazioni. */
     suspend fun request(ctx: Context) {
-        status = "Cerco il telefono…"
+        status = tr("Cerco il telefono…")
         try {
             val nodes = Wearable.getNodeClient(ctx).connectedNodes.await()
-            if (nodes.isEmpty()) { status = "Telefono non collegato"; return }
+            if (nodes.isEmpty()) { status = tr("Telefono non collegato"); return }
             for (n in nodes) Wearable.getMessageClient(ctx).sendMessage(n.id, REQUEST, ByteArray(0)).await()
-            status = "Chiesto a ${nodes.first().displayName}. Apri NEXUS sul telefono se non arriva."
+            status = tr("Chiesto a {}. Apri NEXUS sul telefono se non arriva.", nodes.first().displayName)
         } catch (e: Exception) {
-            status = "Non riesco: ${e.message?.take(60)}"
+            status = tr("Non riesco: {}", e.message?.take(60))
         }
     }
 }
@@ -47,7 +47,7 @@ object Sync {
 class SyncService : WearableListenerService() {
     override fun onMessageReceived(e: com.google.android.gms.wearable.MessageEvent) {
         if (e.path == "/nexus/tailscale") TsLogin.begin(applicationContext)
-        if (e.path == "/nexus/update")                 // il telefono: "c'è una versione nuova, aggiornati"
+        if (e.path == "/nexus/update")                 // il telefono: tr("c'è una versione nuova, aggiornati")
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { Update.check(applicationContext) }
     }
 
@@ -63,7 +63,7 @@ class SyncService : WearableListenerService() {
             if (e.type == DataEvent.TYPE_CHANGED && e.dataItem.uri.path == Sync.PATH) {
                 DataMapItem.fromDataItem(e.dataItem).dataMap.getString("json")?.let {
                     Prefs.applyFromPhone(it)
-                    Sync.status = "Impostazioni ricevute dal telefono"
+                    Sync.status = tr("Impostazioni ricevute dal telefono")
                 }
             }
         }

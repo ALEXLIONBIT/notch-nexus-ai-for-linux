@@ -133,7 +133,7 @@ class WakeService : Service() {
             try {
                 val name = Prefs.agentName.ifBlank { "Nexus" }
                 val t0 = System.currentTimeMillis()
-                val text = WhisperNative.transcribe(pcm, "it", "Ehi $name.", 4).trim()
+                val text = WhisperNative.transcribe(pcm, L.speech, (if (L.speech == "it") "Ehi" else "Hey") + " $name.", 4).trim()
                 Log.i(TAG, "“$text” in ${System.currentTimeMillis() - t0} ms")
                 val (ok, rest) = WakeName.match(text, name)
                 if (ok && System.currentTimeMillis() > cool) {
