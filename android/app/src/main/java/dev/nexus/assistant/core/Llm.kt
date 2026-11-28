@@ -71,12 +71,27 @@ object Llm {
     /** Contesto dell'app: serve per i modelli che girano sul dispositivo (llama.cpp). */
     lateinit var appContext: android.content.Context
 
-    suspend fun chat(p: Provider, msgs: List<Msg>, tools: JSONArray): Pair<String, List<ToolCall>> =
-        if (p.kind == "device") deviceChat(p, msgs, tools)
+    /**
+     * Ollama su questo telefono (127.0.0.1:11434): lo fa NEXUS stesso. Se è il nostro, il modello gira direttamente
+     * con llama.cpp (senza passare dalla rete, e con il prompt sistemato per la cache); se è un Ollama di Termux, si usa quello.
+     */
+    private fun local(p: Provider): Provider {
+        if (!LocalOllama.isLocal(p) || !LocalOllama.ensure(appContext)) return p
+        val file = LocalOllama.resolve(appContext, p.model)
+            ?: throw IOException(tr("Il modello {} non è ancora sul telefono: in Impostazioni → Aggiornamenti tocca “Installa”.", p.model))
+        return p.copy(kind = "device", model = file)
+    }
+
+    suspend fun chat(p0: Provider, msgs: List<Msg>, tools: JSONArray): Pair<String, List<ToolCall>> {
+        val p = withContext(Dispatchers.IO) { local(p0) }
+        return if (p.kind == "device") deviceChat(p, msgs, tools)
         else if (isOllama(p)) ollamaChat(p, msgs, tools) else openaiChat(p, msgs, tools)
+    }
 
     suspend fun models(p: Provider): List<String> =
-        if (p.kind == "device") dev.nexus.llama.LocalLlm.installed(appContext).map { it.name }
+        if (LocalOllama.isLocal(p) && withContext(Dispatchers.IO) { LocalOllama.ensure(appContext) })
+            dev.nexus.llama.LocalLlm.installed(appContext).map { dev.nexus.llama.LocalLlm.label(it.name) }
+        else if (p.kind == "device") dev.nexus.llama.LocalLlm.installed(appContext).map { it.name }
         else if (isOllama(p)) {
             val a = get("${base(p)}/api/tags", p.apiKey).getJSONArray("models")
             (0 until a.length()).map { a.getJSONObject(it).getString("name") }.sorted()
@@ -139,7 +154,8 @@ object Llm {
     }
 
     /** Prepara il modello sul dispositivo (prompt di sistema + strumenti già calcolati): la prima domanda è veloce. */
-    suspend fun warmup(p: Provider, system: String, tools: JSONArray) {
+    suspend fun warmup(p0: Provider, system: String, tools: JSONArray) {
+        val p = withContext(Dispatchers.IO) { runCatching { local(p0) }.getOrDefault(p0) }
         if (p.kind != "device") return
         withContext(Dispatchers.Default) {
             runCatching {

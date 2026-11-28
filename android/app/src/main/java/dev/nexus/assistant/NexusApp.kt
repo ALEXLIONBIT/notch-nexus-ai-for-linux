@@ -14,6 +14,7 @@ class NexusApp : Application() {
         dev.nexus.assistant.core.Llm.appContext = this
         Core.init(this)
         Core.warmup()
+        dev.nexus.assistant.core.LocalOllama.autoStart(this)   // "Ollama sul telefono": parte se c'è un modello locale
         if (Prefs.tailscale) dev.nexus.assistant.core.Ts.start(this, "nexus-telefono")
     }
 }

@@ -351,7 +351,8 @@ fun BrainScreen() {
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(p.name, color = th.ink, fontWeight = FontWeight.Bold)
-                    Text("${p.model.ifBlank { "—" }} · ${p.baseUrl.removePrefix("http://").removePrefix("https://")}", color = th.inkSoft, fontSize = 12.sp, maxLines = 1)
+                    Text((if (p.kind == "device") dev.nexus.assistant.core.DeviceBrain.pretty(p.model) else p.model.ifBlank { "—" }) +
+                        (if (p.baseUrl.isBlank()) "" else " · " + p.baseUrl.removePrefix("http://").removePrefix("https://")), color = th.inkSoft, fontSize = 12.sp, maxLines = 1)
                 }
                 SoftButton(tr("Modifica")) { editing = p }
             }
@@ -512,6 +513,14 @@ private fun DeviceModelsSection() {
             }
         }
         QuantList(r.repo)
+    }
+    var oq by remember { mutableStateOf("") }
+    Label(tr("Da ollama.com"))
+    Text(tr("Lo stesso nome che useresti con Ollama: NEXUS lo scarica e lo fa girare qui, senza installare Ollama."),
+        color = th.inkSoft, fontSize = 12.sp)
+    NexusField(oq, tr("es. qwen3:1.7b, gemma3:1b, llama3.2:1b")) { oq = it.trim() }
+    SoftButton(if (DB.busy) "…" else tr("Scarica da Ollama"), Modifier.fillMaxWidth()) {
+        if (oq.isNotBlank() && !DB.busy) scope.launch { DB.pullOllama(ctx, oq) }
     }
     if (DB.status.isNotBlank()) Text(DB.status, color = if (DB.status.startsWith(tr("Errore"))) Color(0xFFFF5A6E) else th.ink, fontSize = 13.sp)
     if (DB.pct >= 0) androidx.compose.material3.LinearProgressIndicator(progress = { DB.pct / 100f }, modifier = Modifier.fillMaxWidth(), color = Look.led)

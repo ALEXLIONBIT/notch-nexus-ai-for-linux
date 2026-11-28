@@ -9,7 +9,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-/** Un "cervello": Ollama (PC in casa, Tailscale, o sul telefono con Termux) oppure API compatibile OpenAI. */
+/** Un "cervello": Ollama (PC in casa, Tailscale, o sul telefono dentro NEXUS) oppure API compatibile OpenAI. */
 data class Provider(
     val id: String = UUID.randomUUID().toString().take(8),
     val name: String,
@@ -42,8 +42,8 @@ val PRESETS = listOf(
     Preset("groq", "Groq", "openai", "https://api.groq.com/openai/v1", "meta-llama/llama-4-scout-17b-16e-instruct", true),
     Preset("openrouter", "OpenRouter", "openai", "https://openrouter.ai/api/v1", "qwen/qwen3-vl-30b-a3b-instruct", true),
     Preset("lmstudio", tr("LM Studio / server OpenAI"), "openai", "http://192.168.1.10:1234/v1", "", false),
-    Preset("phone", tr("Sul telefono (Termux + Ollama, sconsigliato)"), "ollama", "http://127.0.0.1:11434", "qwen3.5:2b", false,
-        tr("Installa Termux, poi: pkg install ollama && ollama serve & ollama pull qwen3.5:2b. Lento e consuma batteria.")),
+    Preset("phone", tr("Ollama sul telefono (dentro NEXUS, senza Termux)"), "ollama", "http://127.0.0.1:11434", "qwen3:1.7b", false,
+        tr("NEXUS fa da Ollama sul telefono: scrivi il nome di un modello di ollama.com (es. qwen3:1.7b, gemma3:1b) e in Impostazioni → Aggiornamenti tocca “Installa”. Parte da solo quando c'è un modello.")),
 )
 
 /** Impostazioni osservabili da Compose e salvate subito. */

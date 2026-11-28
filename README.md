@@ -73,7 +73,7 @@ In `android/` c'è NEXUS per Android: **tieni premuto il tasto laterale** (al po
 - Con l'accessibilità legge lo schermo, tocca pulsanti, scrive, scorre e usa i tasti di sistema
 - Controlli del telefono: Non disturbare, suoneria, luminosità, rotazione, qualsiasi interruttore delle impostazioni rapide
 - Fotocamera frontale/posteriore ("cosa vedi?"), terminale, automode, cervello di riserva se quello scelto non risponde
-- Stessi provider del PC (il tuo PC via Tailscale, OpenAI, Claude, Gemini, Groq…, o Ollama in Termux sul telefono)
+- Stessi provider del PC (il tuo PC via Tailscale, OpenAI, Claude, Gemini, Groq…, o **Ollama sul telefono** dentro NEXUS)
 - Stesso aspetto: temi, colori, forme ed editor di disegno a LED; layout apposta per i tablet
 
 Scarica l'APK dalle [Release](https://github.com/ALEXLIONBIT/notch-nexus-ai-for-linux/releases). Poi in **Configura**:
@@ -127,6 +127,12 @@ L'app del telefono e quella dell'orologio devono essere firmate con la stessa ch
 - **Modelli sul telefono e sull'orologio**: Cervello → Modelli sul telefono / sull'orologio. Girano sul dispositivo con
   llama.cpp, anche senza internet: consigliati da Gemma 3 270M e Qwen 2.5 0.5B (orologio) fino a Qwen 3 4B (telefono),
   oppure qualsiasi GGUF cercato su Hugging Face.
+- **Ollama sul telefono, senza Termux** (app 0.12.0): NEXUS stesso fa da Ollama su `127.0.0.1:11434` (API `/api/tags`,
+  `/api/chat`, `/api/generate`, `/api/pull`, `/v1/chat/completions`…) e fa girare i modelli con il suo llama.cpp.
+  Si accende da solo quando sul telefono c'è un modello. I modelli di ollama.com si scaricano per nome
+  (`qwen3:1.7b`, `gemma3:1b`…) da Modelli sul telefono → *Da ollama.com*, oppure con il cervello "Ollama sul telefono":
+  in Impostazioni → Aggiornamenti compare *Installa* per il modello che manca e *Aggiorna* quando su ollama.com ne esce
+  una versione nuova. Se c'è già un Ollama di Termux sulla porta, NEXUS usa quello.
 
 ## Provider: dove gira il cervello
 

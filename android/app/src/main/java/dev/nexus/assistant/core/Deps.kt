@@ -30,16 +30,18 @@ data class DepItem(
     val latest: String = "",
     val state: String = "ok",          // ok | update | info | error
     val note: String = "",
-    val action: String? = null,        // pc_models | direct_models | watch
+    val action: String? = null,        // pc_models | direct_models | watch | local_pull | local_start
     val base: String = "",
     val key: String = "",
     val models: List<String> = emptyList(),
+    val button: String = "",           // testo del tasto (vuoto = "Aggiorna")
 )
 
 /** "Controlla aggiornamenti" guarda anche quello che sta attorno al telefono:
  *  - il PC con NEXUS (gateway /nexus/status): versione di NEXUS, Ollama, modelli e programmi del PC;
  *  - un Ollama senza NEXUS: versione e modelli con una versione nuova su ollama.com;
- *  - l'orologio con NEXUS per Wear OS: versione installata e ultima uscita. */
+ *  - l'orologio con NEXUS per Wear OS: versione installata e ultima uscita;
+ *  - "Ollama sul telefono" (dentro NEXUS): acceso o no, modelli da installare o da aggiornare. */
 object Deps {
     private const val OLLAMA_RELEASE = "https://api.github.com/repos/ollama/ollama/releases/latest"
     private const val RELEASES = "https://api.github.com/repos/ALEXLIONBIT/notch-nexus-ai-for-linux/releases?per_page=40"
@@ -96,7 +98,9 @@ object Deps {
         try {
             val latestOllama = runCatching { JSONObject(get(OLLAMA_RELEASE)).getString("tag_name").removePrefix("v") }.getOrDefault("")
             val out = mutableListOf<DepItem>()
+            out += phone(ctx, latestOllama)
             for (p in ollamaProviders()) {
+                if (LocalOllama.isLocal(p)) continue           // l'Ollama del telefono l'ha già guardato phone()
                 val base = p.baseUrl.trimEnd('/')
                 val pc = runCatching { JSONObject(get("$base/nexus/status", p.apiKey)) }.getOrNull()
                 out += if (pc != null) fromPc(p, base, pc) else direct(p, base, latestOllama)
@@ -159,6 +163,57 @@ object Deps {
             else DepItem("models-$base", tr("Modelli ({})", who), tr("{} installati", list.size), tr("{} da aggiornare", old.size), "update",
                 old.take(8).joinToString(", ") + if (old.size > 8) "…" else "", "direct_models", base, p.apiKey, old)
         }
+        out
+    }
+
+    /**
+     * "Ollama sul telefono": NEXUS stesso fa da Ollama (127.0.0.1:11434) con il suo llama.cpp.
+     * Parte da solo quando c'è un modello; qui si installano i modelli che mancano e si aggiornano quelli di ollama.com.
+     * Se sul telefono c'è già un Ollama di Termux, si controlla quello.
+     */
+    private suspend fun phone(ctx: Context, latestOllama: String): List<DepItem> = coroutineScope {
+        val out = mutableListOf<DepItem>()
+        val local = Prefs.providers.filter { LocalOllama.isLocal(it) }
+        val files = dev.nexus.llama.LocalLlm.installed(ctx).map { it.name }
+        if (files.isEmpty() && local.isEmpty()) return@coroutineScope out
+        if (LocalOllama.wanted(ctx)) LocalOllama.ensure(ctx)
+        val termux = LocalOllama.foreign
+        if (termux != null) {                                   // un Ollama vero (Termux) occupa la porta: lo controllo come gli altri
+            local.firstOrNull()?.let { out += direct(it.copy(name = tr("sul telefono")), it.baseUrl.trimEnd('/'), latestOllama) }
+            return@coroutineScope out
+        }
+        val name = tr("Ollama sul telefono")
+        out += if (LocalOllama.running)
+            DepItem("phone-ollama", name, tr("dentro NEXUS"), note = tr("Acceso su 127.0.0.1:{} con {} modelli. Non serve Termux.", LocalOllama.PORT, files.size))
+        else if (files.isEmpty())
+            DepItem("phone-ollama", name, tr("dentro NEXUS"), state = "info", note = tr("Si accende da solo appena c'è un modello sul telefono"))
+        else DepItem("phone-ollama", name, tr("spento"), state = "error", note = tr("Non riesco ad aprire la porta {}", LocalOllama.PORT),
+            action = "local_start", button = tr("Avvia"))
+        // modelli che un cervello vuole ma che sul telefono non ci sono ancora
+        val missing = local.map { it.model.trim() }.filter { it.isNotBlank() && LocalOllama.resolve(ctx, it) == null }.distinct()
+        for (m in missing) {
+            val size = runCatching { if (m.startsWith("hf.co/")) 0 else dev.nexus.llama.LocalLlm.ollamaBlob(m).sizeMb }.getOrNull()
+            out += if (size == null) DepItem("phone-missing-$m", tr("Modello {} (telefono)", m), tr("non installato"), state = "error",
+                note = tr("Non lo trovo su ollama.com: controlla il nome (es. qwen3:1.7b, gemma3:1b)"))
+            else DepItem("phone-missing-$m", tr("Modello {} (telefono)", m), tr("non installato"), state = "update",
+                note = (if (size > 0) tr("{} MB · ", size) else "") +
+                    (if (size > 0 && !dev.nexus.llama.LocalLlm.fits(ctx, size)) tr("forse troppo grande per questo telefono · ") else "") +
+                    tr("lo scarico e lo faccio girare qui"),
+                action = "local_pull", models = listOf(m), button = tr("Installa"))
+        }
+        // modelli presi da ollama.com con una versione nuova
+        val fromOllama = files.filter { dev.nexus.llama.LocalLlm.ollamaName(it) != null && dev.nexus.llama.LocalLlm.ollamaDigest(ctx, it).isNotBlank() }
+        val old = fromOllama.map { f ->
+            async(Dispatchers.IO) {
+                val n = dev.nexus.llama.LocalLlm.ollamaName(f)!!
+                val d = runCatching { dev.nexus.llama.LocalLlm.ollamaBlob(n).manifest }.getOrNull()
+                if (d != null && d != dev.nexus.llama.LocalLlm.ollamaDigest(ctx, f)) n else null
+            }
+        }.awaitAll().filterNotNull()
+        if (files.isNotEmpty())
+            out += if (old.isEmpty()) DepItem("phone-models", tr("Modelli sul telefono"), tr("{} installati", files.size))
+            else DepItem("phone-models", tr("Modelli sul telefono"), tr("{} installati", files.size), tr("{} da aggiornare", old.size), "update",
+                old.joinToString(", "), "local_pull", models = old)
         out
     }
 
@@ -229,6 +284,19 @@ object Deps {
                         }
                     }
                     progress = tr("Modelli aggiornati")
+                }
+                "local_pull" -> {
+                    for ((i, m) in item.models.withIndex()) {
+                        val pre = if (item.models.size > 1) "[${i + 1}/${item.models.size}] " else ""
+                        progress = pre + tr("Cerco {}…", m)
+                        val file = LocalOllama.pull(ctx, m, { mb, tot -> progress = pre + tr("Scarico {}… {} / {} MB", m, mb, tot) })
+                        // se è il modello del cervello attivo, lo preparo subito
+                        if (Prefs.providers.any { it.id == Prefs.activeProvider && LocalOllama.isLocal(it) && LocalOllama.resolve(ctx, it.model) == file }) Core.warmup()
+                    }
+                    progress = tr("Fatto: gira sul telefono")
+                }
+                "local_start" -> {
+                    progress = if (LocalOllama.ensure(ctx)) tr("Acceso") else tr("Non riuscito: la porta {} è occupata", LocalOllama.PORT)
                 }
                 "watch" -> {
                     // apre NEXUS sull'orologio con nexus-wear://update: in primo piano può chiedere la conferma

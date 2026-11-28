@@ -104,7 +104,7 @@ object Core {
     /** Se il cervello è un modello sul dispositivo, lo prepara in background. */
     fun warmup() {
         val p = Prefs.active() ?: return
-        if (p.kind != "device") return
+        if (p.kind != "device" && !LocalOllama.isLocal(p)) return
         scope.launch { Llm.warmup(p, systemPrompt(), Tools(app, onStep = {}, hideUi = {}, onImage = {}, confirm = { false }).schemas) }
     }
 

@@ -287,7 +287,7 @@ class MainActivity : ComponentActivity() {
         val d = dev.nexus.assistant.core.Deps
         Text(tr("Attorno a NEXUS") + if (d.checking) tr(" · controllo…") else "", color = th.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         if (d.items.isEmpty() && !d.checking)
-            Text(tr("Qui compaiono Ollama e i modelli dei tuoi cervelli, NEXUS sul PC e l'app dell'orologio."), color = th.inkSoft, fontSize = 13.sp)
+            Text(tr("Qui compaiono Ollama (anche quello sul telefono) e i modelli dei tuoi cervelli, NEXUS sul PC e l'app dell'orologio."), color = th.inkSoft, fontSize = 13.sp)
         d.items.forEach { it ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(chipColor()).padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -301,7 +301,7 @@ class MainActivity : ComponentActivity() {
                     if (note.isNotBlank()) Text(note, color = if (it.state == "error") Color(0xFFFF5A6E) else th.inkSoft, fontSize = 12.sp)
                 }
                 if (it.action != null)
-                    Text(if (d.working == it.id) "…" else tr("Aggiorna"),
+                    Text(if (d.working == it.id) "…" else it.button.ifBlank { tr("Aggiorna") },
                         color = if (it.state == "update") Color(0xFF0B1015) else th.ink, fontWeight = FontWeight.Bold, fontSize = 13.sp,
                         modifier = Modifier.clip(RoundedCornerShape(50))
                             .background(if (it.state == "update") Look.led else th.bg)

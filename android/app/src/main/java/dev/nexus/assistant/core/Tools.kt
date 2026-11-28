@@ -239,7 +239,7 @@ class Tools(private val ctx: Context, private val onStep: (String) -> Unit, priv
                 val cmd = a.optString("command")
                 if (Regex("""\brm\s+-[a-z]*r|\bmkfs|\bdd\s+.*of=/dev""").containsMatchIn(cmd)) return ToolResult("Comando bloccato: troppo pericoloso.")
                 onStep("Terminale: ${cmd.take(40)}")
-                if (!confirm("Posso eseguire: $cmd ?")) return ToolResult("L'utente non ha dato il permesso.")
+                if (!confirm(tr("Posso eseguire il comando: {}?", cmd))) return ToolResult("L'utente non ha dato il permesso.")
                 val out = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     val p = ProcessBuilder("sh", "-c", cmd).redirectErrorStream(true).start()
                     val done = p.waitFor(60, java.util.concurrent.TimeUnit.SECONDS)

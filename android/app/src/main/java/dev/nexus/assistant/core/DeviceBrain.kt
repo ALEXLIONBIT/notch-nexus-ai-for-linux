@@ -32,7 +32,7 @@ object DeviceBrain {
 
     fun refresh(ctx: Context) { installed = LocalLlm.installed(ctx).map { it.name } }
 
-    fun pretty(file: String) = file.removeSuffix(".gguf").replace('_', ' ')
+    fun pretty(file: String) = LocalLlm.ollamaName(file) ?: file.removeSuffix(".gguf").replace('_', ' ')
 
     /** Diventa il cervello attivo (provider "Sul telefono"). */
     fun use(file: String) {
@@ -54,6 +54,23 @@ object DeviceBrain {
         } catch (e: Exception) { status = tr("Errore: {}", e.message) } finally { busy = false }
     }
 
+    /** Scarica un modello di Ollama per nome (es. "qwen3:1.7b", "gemma3:1b") e lo fa girare sul telefono. */
+    suspend fun pullOllama(ctx: Context, name: String, thenUse: Boolean = true) = withContext(Dispatchers.IO) {
+        if (busy || name.isBlank()) return@withContext
+        busy = true; stop = false; pct = 0
+        try {
+            status = tr("Cerco {} su ollama.com…", name)
+            val file = LocalOllama.pull(ctx, name.trim(), { mb, tot ->
+                pct = if (tot > 0) mb * 100 / tot else -1
+                status = tr("Scarico {}… {} / {} MB", name.trim(), mb, tot)
+            }, { stop })
+            if (thenUse) use(file)
+            status = tr("Pronto: {}", pretty(file))
+        } catch (e: Throwable) {
+            status = tr("Errore: {}", e.message)
+        } finally { busy = false; pct = -1; refresh(ctx) }
+    }
+
     suspend fun download(ctx: Context, repo: String, file: String, thenUse: Boolean = true) = withContext(Dispatchers.IO) {
         if (busy) return@withContext
         busy = true; stop = false; pct = 0
@@ -67,6 +84,7 @@ object DeviceBrain {
             status = tr("Provo il modello…")
             LocalLlm.load(ctx, name)          // controlla subito che parta su questo dispositivo
             if (thenUse) use(name)
+            LocalOllama.autoStart(ctx)
             status = tr("Pronto: {}", pretty(name))
         } catch (e: Throwable) {
             status = tr("Errore: {}", e.message)

@@ -86,6 +86,7 @@ object LocalLlm {
         if (loaded == name) unload()
         fileFor(ctx, name).delete()
         File(dir(ctx), "$name.part").delete()
+        File(dir(ctx), "$name.ollama").delete()
     }
 
     /** RAM totale del dispositivo in MB (per consigliare cosa ci sta). */
@@ -144,15 +145,23 @@ object LocalLlm {
         return best.optString("path") to size.toInt()
     }
 
-    /** Scarica un file GGUF (riprende da dove si era fermato). progress(MB scaricati, MB totali). */
+    /** Scarica un file GGUF da Hugging Face (riprende da dove si era fermato). progress(MB scaricati, MB totali). */
     fun download(ctx: Context, repo: String, file: String, progress: (Int, Int) -> Unit, cancelled: () -> Boolean = { false }): File {
         val name = file.substringAfterLast('/')
         val dest = fileFor(ctx, name)
         if (dest.exists()) return dest
+        return fetch(ctx, "https://huggingface.co/$repo/resolve/main/$file?download=true", name, progress, cancelled)
+    }
+
+    /** Scarica un indirizzo in models/<name> passando da <name>.part (riprende; se il file c'era già lo sostituisce alla fine). */
+    private fun fetch(ctx: Context, url: String, name: String, progress: (Int, Int) -> Unit, cancelled: () -> Boolean): File {
+        val dest = fileFor(ctx, name)
         val part = File(dir(ctx), "$name.part")
+        val src = File(dir(ctx), "$name.part.src")          // da dove viene il pezzo: se è cambiato si riparte da zero
+        if (part.exists() && src.takeIf { it.exists() }?.readText() != url) part.delete()
+        src.writeText(url)
         val have = if (part.exists()) part.length() else 0L
-        val req = Request.Builder().url("https://huggingface.co/$repo/resolve/main/$file?download=true")
-            .apply { if (have > 0) header("Range", "bytes=$have-") }.build()
+        val req = Request.Builder().url(url).apply { if (have > 0) header("Range", "bytes=$have-") }.build()
         http.newBuilder().readTimeout(120, TimeUnit.SECONDS).build().newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("download non riuscito (${resp.code})")
             val body = resp.body ?: error("download vuoto")
@@ -175,8 +184,90 @@ object LocalLlm {
                 }
             }
         }
+        if (dest.exists()) { if (loaded == name) unload(); dest.delete() }
         if (!part.renameTo(dest)) error("non riesco a salvare il modello")
+        src.delete()
         return dest
+    }
+
+    // ------------------------------------------------------------ modelli di Ollama (ollama.com)
+    // Un modello di Ollama è un file GGUF nel registro di ollama.com: lo scarico e lo fa girare llama.cpp,
+    // senza installare Ollama. Il nome si salva nel file: "qwen3:1.7b" → qwen3@1.7b.gguf, "utente/m:tag" → utente~m@tag.gguf.
+    private const val REGISTRY = "https://registry.ollama.ai/v2"
+
+    /** "qwen3:1.7b" → (library, qwen3, 1.7b); senza tag è "latest". */
+    fun ollamaRef(name: String): Triple<String, String, String> {
+        val n = name.trim().removePrefix("https://").removePrefix("ollama.com/").removePrefix("registry.ollama.ai/")
+        val last = n.substringAfterLast('/')
+        val tag = if (':' in last) last.substringAfter(':') else "latest"
+        val base = if (':' in last) n.substringBeforeLast(':') else n
+        val ns = if ('/' in base) base.substringBeforeLast('/') else "library"
+        return Triple(ns, base.substringAfterLast('/'), tag)
+    }
+
+    fun ollamaFile(name: String): String {
+        val (ns, m, t) = ollamaRef(name)
+        return (if (ns == "library") "" else ns.replace('/', '~') + "~") + "$m@$t.gguf"
+    }
+
+    /** Il nome in stile Ollama di un file scaricato da ollama.com, oppure null. */
+    fun ollamaName(file: String): String? {
+        val b = file.removeSuffix(".gguf")
+        if ('@' !in b) return null
+        val path = b.substringBefore('@').replace('~', '/')
+        return path + ":" + b.substringAfter('@')
+    }
+
+    /** Il nome da mostrare: "qwen3:1.7b" per quelli di Ollama, altrimenti il file senza .gguf. */
+    fun label(file: String) = ollamaName(file) ?: file.removeSuffix(".gguf")
+
+    data class OllamaBlob(val url: String, val sizeMb: Int, val manifest: String)
+
+    private fun sha256(b: ByteArray) = "sha256:" + java.security.MessageDigest.getInstance("SHA-256").digest(b)
+        .joinToString("") { "%02x".format(it) }
+
+    /** Dove sta il GGUF di un modello di Ollama (e l'impronta del manifesto, per sapere se c'è una versione nuova). */
+    fun ollamaBlob(name: String): OllamaBlob {
+        val (ns, m, t) = ollamaRef(name)
+        val req = Request.Builder().url("$REGISTRY/$ns/$m/manifests/$t")
+            .header("Accept", "application/vnd.docker.distribution.manifest.v2+json").build()
+        http.newCall(req).execute().use { r ->
+            if (r.code == 404) error("$name non esiste su ollama.com")
+            if (!r.isSuccessful) error("ollama.com risponde ${r.code}")
+            val bytes = r.body!!.bytes()
+            val layers = JSONObject(String(bytes)).getJSONArray("layers")
+            for (i in 0 until layers.length()) {
+                val l = layers.getJSONObject(i)
+                if (l.optString("mediaType") == "application/vnd.ollama.image.model")
+                    return OllamaBlob("$REGISTRY/$ns/$m/blobs/${l.getString("digest")}", (l.optLong("size") / (1024 * 1024)).toInt(), sha256(bytes))
+            }
+            error("$name non ha un file GGUF che il telefono sa usare")
+        }
+    }
+
+    /** L'impronta del manifesto con cui è stato scaricato (vuota se non viene da ollama.com). */
+    fun ollamaDigest(ctx: Context, file: String): String =
+        File(dir(ctx), "$file.ollama").takeIf { it.exists() }?.readText()?.trim().orEmpty()
+
+    /** Scarica (o aggiorna) un modello di Ollama: "qwen3:1.7b", "gemma3:1b"… Ritorna il nome del file. */
+    fun pullOllama(ctx: Context, name: String, progress: (Int, Int) -> Unit, cancelled: () -> Boolean = { false }): String {
+        val file = ollamaFile(name)
+        val blob = ollamaBlob(name)
+        if (fileFor(ctx, file).exists() && ollamaDigest(ctx, file) == blob.manifest) return file
+        fetch(ctx, blob.url, file, progress, cancelled)
+        File(dir(ctx), "$file.ollama").writeText(blob.manifest)
+        return file
+    }
+
+    /** Scarica "hf.co/utente/repo:Q4_K_M" (come fa Ollama con Hugging Face). Ritorna il nome del file. */
+    fun pullHf(ctx: Context, name: String, progress: (Int, Int) -> Unit, cancelled: () -> Boolean = { false }): String {
+        val ref = name.removePrefix("https://").removePrefix("huggingface.co/").removePrefix("hf.co/")
+        val repo = ref.substringBefore(':')
+        val quant = if (':' in ref) ref.substringAfter(':') else ""
+        val file = if (quant.isBlank() || quant == "latest") pickFile(repo)?.first ?: error("in $repo non ci sono file GGUF")
+            else quants(repo).firstOrNull { quantOf(it.file).equals(quant, true) }?.file ?: error("in $repo non c'è la quantizzazione $quant")
+        download(ctx, repo, file, progress, cancelled)
+        return file.substringAfterLast('/')
     }
 
     // ------------------------------------------------------------ esecuzione
@@ -184,8 +275,7 @@ object LocalLlm {
         private set
 
     /** Carica il modello (se non è già quello caricato). Contesto più piccolo sui dispositivi con poca RAM. */
-    @Synchronized
-    fun load(ctx: Context, name: String) {
+    fun load(ctx: Context, name: String): Unit = synchronized(chatLock) {
         if (loaded == name) return
         LlamaNative.ensure(ctx)
         val f = fileFor(ctx, name)
@@ -200,8 +290,7 @@ object LocalLlm {
         loaded = name
     }
 
-    @Synchronized
-    fun unload() { runCatching { LlamaNative.unload() }; loaded = null }
+    fun unload(): Unit = synchronized(chatLock) { runCatching { LlamaNative.unload() }; loaded = null }
 
     fun cancel() = runCatching { LlamaNative.cancel() }
 
@@ -210,11 +299,14 @@ object LocalLlm {
      * Ritorna il messaggio dell'assistente (content, tool_calls…) come JSONObject.
      */
     fun chat(ctx: Context, model: String, messages: JSONArray, tools: JSONArray, maxTokens: Int = 512,
-             onToken: ((String) -> Boolean)? = null): JSONObject {
+             onToken: ((String) -> Boolean)? = null): JSONObject = synchronized(chatLock) {
+        // una domanda alla volta: la libreria ha un solo modello e un solo contesto
         load(ctx, model)
         val r = JSONObject(LlamaNative.chat(messages.toString(), tools.toString(), maxTokens, 0.3f, false,
             onToken?.let { f -> LlamaNative.TokenListener { f(it) } }))
         if (r.has("error")) error(r.getString("error"))
-        return r
+        r
     }
+
+    private val chatLock = Any()
 }
