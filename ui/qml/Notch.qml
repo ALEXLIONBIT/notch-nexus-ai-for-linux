@@ -9,7 +9,7 @@ Item {
     id: notch
     required property var store
     readonly property var s: store
-    readonly property bool busy: (s.st !== "idle" && s.st !== "loading") || s.confirmText !== "" || s.saying
+    readonly property bool busy: (s.st !== "idle" && s.st !== "loading") || s.confirmText !== "" || s.saying || s.agentAsks
     property bool pinned: false
     property var files: []          // allegati incollati (Ctrl+V) o trascinati, inviati con il prossimo messaggio
     // si apre solo se resti sopra la pillola per un attimo (niente aperture per sbaglio)
@@ -257,6 +257,9 @@ Item {
                     }
                 }
             }
+
+            // agenti di programmazione (Claude Code, Codex…): stato e permessi
+            AgentsPanel { s: notch.s; Layout.fillWidth: true }
 
             // conferma
             RowLayout {

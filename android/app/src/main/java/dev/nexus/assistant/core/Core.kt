@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -62,7 +63,6 @@ object Core {
     fun answerConfirm(ok: Boolean) { confirmWait?.complete(ok) }
 
     private var lastPartialAt = 0L
-    private var heardSpeech = false       // la finestra assistente si fa da parte quando agisce
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -133,33 +133,86 @@ object Core {
     }
 
     // ------------------------------------------------------------ ascolto
-    private fun recognizerComponent(): ComponentName? {
+    /**
+     * Riconoscitori vocali da provare, dal più affidabile: app Google, Riconoscimento di Google (tts), gli altri del telefono
+     * (es. Samsung), quello predefinito di sistema e per ultimo Android System Intelligence (spesso non va con le app).
+     * null = quello predefinito di sistema.
+     */
+    private fun recognizerCandidates(): List<ComponentName?> {
         val list = app.packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
             .map { ComponentName(it.serviceInfo.packageName, it.serviceInfo.name) }
             .filter { it.packageName != app.packageName }
-        return list.firstOrNull { it.packageName == "com.google.android.googlequicksearchbox" }
-            ?: list.firstOrNull { it.packageName.startsWith("com.google") } ?: list.firstOrNull()
+        val rank = listOf("com.google.android.googlequicksearchbox", "com.google.android.tts")
+        val first = rank.mapNotNull { r -> list.firstOrNull { it.packageName == r } }
+        val last = list.filter { it.packageName == "com.google.android.as" }
+        val middle = list.filter { it !in first && it !in last }
+        return first + middle + listOf<ComponentName?>(null) + last
     }
 
-    /** Deve essere chiamato dal thread principale. */
+    /** Quante volte l'interfaccia deve chiedere il permesso del microfono (la UI osserva il numero). */
+    var micAsk by mutableStateOf(0)
+    private var listenTry = 0
+    private var listenId = 0
+
+    private fun hasMic() = androidx.core.content.ContextCompat.checkSelfPermission(app, android.Manifest.permission.RECORD_AUDIO) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Ascolta una domanda. Prima il riconoscimento vocale del telefono (Google); se non c'è o non va,
+     * Whisper dentro NEXUS (sul telefono, ~57 MB scaricati la prima volta). Deve essere chiamato dal thread principale.
+     */
     fun listen() {
         stopSpeaking()
+        if (!hasMic()) { state = "idle"; detail = tr("Serve il permesso del microfono"); micAsk++; return }
+        listenTry = 0
+        val id = ++listenId
+        // "listening" subito: l'ascolto sempre attivo (WakeService) vede NEXUS occupato e libera il microfono
+        state = "listening"; detail = tr("Un attimo…"); transcript = ""
+        scope.launch {
+            if (WakeService.running) delay(400)
+            if (id != listenId || state != "listening") return@launch
+            if (recognizerCandidates().size == 1 && !SpeechRecognizer.isRecognitionAvailable(app)) listenWhisper()
+            else listenGoogle(withLanguage = true)
+        }
+    }
+
+    private fun errorText(err: Int) = when (err) {
+        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> tr("niente internet")
+        SpeechRecognizer.ERROR_AUDIO -> tr("il microfono è occupato da un'altra app")
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> tr("manca il permesso del microfono")
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> tr("il riconoscimento vocale è occupato")
+        12, 13 -> tr("lingua non disponibile")
+        else -> tr("errore {}", err)
+    }
+
+    private fun listenGoogle(withLanguage: Boolean) {
         recognizer?.destroy()
-        val comp = recognizerComponent()
+        val all = recognizerCandidates()
+        val comp = all.getOrNull(listenTry)
         recognizer = if (comp != null) SpeechRecognizer.createSpeechRecognizer(app, comp) else SpeechRecognizer.createSpeechRecognizer(app)
+        val id = listenId
         recognizer?.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(p: Bundle?) { state = "listening"; detail = tr("Ti ascolto"); transcript = "" }
-            override fun onBeginningOfSpeech() { heardSpeech = true; lastPartialAt = System.currentTimeMillis() }
+            override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rms: Float) { level = ((rms + 2f) / 12f).coerceIn(0f, 1f) }
             override fun onBufferReceived(b: ByteArray?) {}
             override fun onEndOfSpeech() { level = 0f; state = "thinking"; detail = tr("Ho capito") }
             override fun onError(err: Int) {
                 level = 0f
-                if (state == "listening" || state == "thinking") { state = "idle"; detail = if (err == SpeechRecognizer.ERROR_NO_MATCH || err == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) tr("Non ho sentito niente") else tr("Microfono non disponibile ({})", err) }
+                if (id != listenId || (state != "listening" && state != "thinking")) return
+                Log.w("NexusMic", "riconoscimento vocale ${comp?.packageName ?: "predefinito"}: errore $err")
+                when {
+                    err == SpeechRecognizer.ERROR_NO_MATCH || err == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
+                        { state = "idle"; detail = tr("Non ho sentito niente") }
+                    err == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS && !hasMic() -> { state = "idle"; detail = tr("Serve il permesso del microfono"); micAsk++ }
+                    (err == 12 || err == 13) && withLanguage -> listenGoogle(withLanguage = false)     // lingua non scaricata: quella del telefono
+                    listenTry + 1 < all.size -> { listenTry++; scope.launch { delay(300); if (id == listenId) listenGoogle(withLanguage = true) } }   // il prossimo riconoscitore
+                    else -> { detail = tr("Il riconoscimento del telefono non va ({}): provo con Whisper", errorText(err)); listenWhisper() }
+                }
             }
             override fun onPartialResults(b: Bundle?) {
                 b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let {
-                    if (it != transcript) { transcript = it; lastPartialAt = System.currentTimeMillis(); heardSpeech = true }
+                    if (it.isNotBlank() && it != transcript) { transcript = it; lastPartialAt = System.currentTimeMillis() }
                 }
             }
             override fun onResults(b: Bundle?) {
@@ -171,26 +224,94 @@ object Core {
         })
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, L.tag)
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 600L)
-        heardSpeech = false; lastPartialAt = System.currentTimeMillis()
+        if (withLanguage) intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, L.tag)
+        lastPartialAt = System.currentTimeMillis()
         recognizer?.startListening(intent)
-        // sicurezza: Google a volte continua ad ascoltare il rumore; chiudiamo noi
+        // sicurezza: Google a volte continua ad ascoltare il rumore; chiudiamo noi, ma solo quando ha già capito qualche parola
+        // e poi più niente per 2 s. onBeginningOfSpeech arriva anche senza voce (basta il rumore del tocco): chiudere da lì
+        // fermava Google prima che parlassi e dava sempre "Non ho sentito niente"
         val myRec = recognizer
         scope.launch {
             val t0 = System.currentTimeMillis()
             while (state == "listening" && recognizer === myRec) {
                 delay(200)
                 val now = System.currentTimeMillis()
-                if ((heardSpeech && now - lastPartialAt > 1200) || now - t0 > 15_000) { myRec?.stopListening(); break }
+                if ((transcript.isNotBlank() && now - lastPartialAt > 2000) || now - t0 > 15_000) { myRec?.stopListening(); break }
             }
         }
     }
 
+    /** Ascolto con Whisper dentro NEXUS: registra finché smetti di parlare, poi trascrive sul telefono. */
+    private fun listenWhisper() {
+        recognizer?.destroy(); recognizer = null
+        val id = listenId
+        state = "listening"
+        scope.launch(Dispatchers.IO) {
+            try {
+                if (!dev.nexus.whisper.WhisperNative.ready(app)) {
+                    detail = tr("Scarico il riconoscimento vocale…")
+                    dev.nexus.whisper.WhisperNative.download(app) { mb, tot -> detail = tr("Scarico il riconoscimento vocale… {} / {} MB", mb, tot) }
+                }
+                dev.nexus.whisper.WhisperNative.ensure(app)
+                if (id != listenId || state != "listening") return@launch
+                detail = tr("Ti ascolto")
+                val pcm = recordUntilSilence(id)
+                if (pcm == null) { if (id == listenId && state == "listening") { state = "idle"; detail = tr("Non ho sentito niente") }; return@launch }
+                state = "thinking"; detail = tr("Ho capito")
+                val cores = Runtime.getRuntime().availableProcessors()
+                val text = dev.nexus.whisper.WhisperNative.transcribe(pcm, L.speech, "", (cores - 2).coerceIn(2, 6)).trim()
+                    .removeSurrounding("[", "]").trim()
+                withContext(Dispatchers.Main) {
+                    if (id != listenId) return@withContext
+                    if (text.isBlank() || text.length < 2) { state = "idle"; detail = tr("Non ho sentito niente") } else ask(text)
+                }
+            } catch (e: Throwable) {
+                Log.w("NexusMic", "whisper: ${e.message}")
+                if (id == listenId) { state = "idle"; detail = tr("Microfono non disponibile: {}", e.message?.take(80)) }
+            }
+        }
+    }
+
+    /** Registra a 16 kHz: parte quando senti la voce, si ferma dopo 0,9 s di silenzio (massimo 15 s). Null se nessuno parla. */
+    private fun recordUntilSilence(id: Int): FloatArray? {
+        val rate = 16000
+        val min = android.media.AudioRecord.getMinBufferSize(rate, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT)
+        @Suppress("MissingPermission")
+        val rec = android.media.AudioRecord(android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION, rate,
+            android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 3200 * 4))
+        if (rec.state != android.media.AudioRecord.STATE_INITIALIZED) { rec.release(); error(tr("il microfono è occupato da un'altra app")) }
+        val out = ArrayList<Short>(rate * 15)
+        val buf = ShortArray(1600)                    // 0,1 s
+        var noise = 300.0; var spoke = false; var quiet = 0; var chunks = 0
+        val pre = ArrayDeque<ShortArray>()            // l'ultimo 0,3 s prima della voce: non si perde l'inizio della parola
+        try {
+            rec.startRecording()
+            while (id == listenId && state == "listening" && chunks < 150) {
+                val n = rec.read(buf, 0, buf.size)
+                if (n <= 0) continue
+                chunks++
+                var sum = 0.0; for (i in 0 until n) sum += buf[i] * buf[i].toDouble()
+                val rms = kotlin.math.sqrt(sum / n)
+                level = (rms / 3000.0).toFloat().coerceIn(0f, 1f)
+                val voice = rms > maxOf(noise * 2.5, 350.0)
+                if (!spoke && !voice) noise = 0.95 * noise + 0.05 * rms
+                if (voice && !spoke) { pre.forEach { c -> c.forEach { out.add(it) } }; pre.clear() }
+                if (voice) { spoke = true; quiet = 0 } else if (spoke) quiet++
+                if (spoke) for (i in 0 until n) out.add(buf[i])
+                else { pre.addLast(buf.copyOf(n)); while (pre.size > 3) pre.removeFirst() }
+                if (spoke && quiet >= 9) break
+                if (!spoke && chunks >= 60) break     // 6 secondi senza voce
+            }
+        } finally { runCatching { rec.stop() }; rec.release(); level = 0f }
+        if (!spoke || out.size < rate / 3) return null
+        return FloatArray(out.size) { out[it] / 32768f }
+    }
+
     fun stopAll() {
-        cancelled = true
+        cancelled = true; listenId++
         job?.cancel(); recognizer?.cancel(); stopSpeaking()
         state = "idle"; detail = tr("Fermato"); level = 0f; sayText = ""
     }

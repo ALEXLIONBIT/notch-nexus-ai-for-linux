@@ -72,7 +72,7 @@ class Tools(private val ctx: Context, private val onStep: (String) -> Unit, priv
             .put("send", JSONObject().put("type", "boolean").put("description", "premi invio dopo")), listOf("text")),
         fn("scroll", "Scorre lo schermo.", JSONObject().put("direction", e("su", "giu", "sinistra", "destra")), listOf("direction")),
         fn("system_button", "Tasti di sistema.", JSONObject().put("button", e("indietro", "home", "recenti", "notifiche", "impostazioni_rapide", "blocca", "screenshot")), listOf("button")),
-    ))
+    ) + dev.nexus.llama.AgentsApi.toolSchemas())       // agenti di programmazione sul PC (Claude Code, Codex…)
 
     // ------------------------------------------------------------ esecuzione
     private fun start(i: Intent) { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); ctx.startActivity(i) }
@@ -97,6 +97,7 @@ class Tools(private val ctx: Context, private val onStep: (String) -> Unit, priv
     } catch (e: Exception) { ToolResult("Errore in $name: ${e.message}") }
 
     private suspend fun exec(name: String, a: JSONObject): ToolResult {
+        if (name.startsWith("agent_")) { onStep(tr("Agenti sul PC…")); return ToolResult(Agents.tool(ctx, name, a)) }
         when (name) {
             "open_app" -> {
                 val (label, pkg) = findApp(a.optString("name")) ?: return ToolResult("Non trovo l'app '${a.optString("name")}'.")

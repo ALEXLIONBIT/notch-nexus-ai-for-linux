@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -56,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,24 +73,32 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
+import androidx.lifecycle.lifecycleScope
 import dev.nexus.assistant.core.Core
 import dev.nexus.assistant.core.Prefs
 import dev.nexus.assistant.core.Provider
 
 class MainActivity : ComponentActivity() {
+    private var wantAgents by mutableStateOf(false)            // notifica di un agente o tocco sulla richiesta: scheda Agenti
+
     override fun onResume() {
         super.onResume()
         dev.nexus.assistant.core.WakeService.start(this)      // ascolto del nome (se acceso): si avvia con l'app davanti
+        lifecycleScope.launch { dev.nexus.assistant.core.Agents.refresh(this@MainActivity) }   // agenti sul PC al lavoro?
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         applySetupExtras(intent)
+        if (intent?.getBooleanExtra(dev.nexus.assistant.core.Agents.EXTRA_TAB, false) == true) wantAgents = true
         setContent { App() }
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); applySetupExtras(intent) }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent); applySetupExtras(intent)
+        if (intent.getBooleanExtra(dev.nexus.assistant.core.Agents.EXTRA_TAB, false)) wantAgents = true
+    }
 
     /** Configurazione automatica via adb: am start -n dev.nexus.assistant/.ui.MainActivity --es provider_url ... */
     private fun applySetupExtras(i: Intent?) {
@@ -112,7 +122,9 @@ class MainActivity : ComponentActivity() {
             dev.nexus.assistant.core.Updater.check(this@MainActivity)
             dev.nexus.assistant.core.Deps.check(this@MainActivity)
         }
-        val tabs = listOf<Pair<String, ImageVector>>("NEXUS" to Icons.Filled.SmartToy, tr("Chat") to Icons.Filled.Forum, tr("Aspetto") to Icons.Filled.Palette,
+        LaunchedEffect(wantAgents) { if (wantAgents) { tab = 2; wantAgents = false } }
+        val tabs = listOf<Pair<String, ImageVector>>("NEXUS" to Icons.Filled.SmartToy, tr("Chat") to Icons.Filled.Forum,
+            tr("Agenti") to Icons.Filled.Terminal, tr("Aspetto") to Icons.Filled.Palette,
             tr("Cervello") to Icons.Filled.Memory, tr("Configura") to Icons.Filled.Tune)
         BoxWithConstraints(Modifier.fillMaxSize().background(Look.bg)) {
             val tablet = maxWidth > 600.dp
@@ -121,8 +133,9 @@ class MainActivity : ComponentActivity() {
                     when (tab) {
                         0 -> HomeScreen(tablet)
                         1 -> ChatsScreen(onOpen = { tab = 0 })
-                        2 -> LookScreen(tablet)
-                        3 -> BrainScreen()
+                        2 -> AgentsScreen()
+                        3 -> LookScreen(tablet)
+                        4 -> BrainScreen()
                         else -> SetupScreen()
                     }
                 }
@@ -145,7 +158,8 @@ class MainActivity : ComponentActivity() {
                     // con la tastiera aperta la barra delle schede sparisce: tutto lo spazio va a quello che scrivi
                     if (!imeOpen()) NavigationBar(containerColor = if (th.dark) Color(0xFF1C1F24) else Color.White) {
                         tabs.forEachIndexed { i, (label, icon) ->
-                            NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(icon, label) }, label = { Text(label) },
+                            NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(icon, label) },
+                                label = { Text(label, maxLines = 1, softWrap = false, fontSize = 11.sp) },
                                 colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFF0B1015), indicatorColor = Look.led,
                                     unselectedIconColor = th.inkSoft, selectedTextColor = th.ink, unselectedTextColor = th.inkSoft))
                         }
@@ -200,7 +214,7 @@ class MainActivity : ComponentActivity() {
         if (tablet) {
             Row(Modifier.fillMaxSize().padding(24.dp).imePadding(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 Box(Modifier.weight(1.1f).fillMaxHeight(), contentAlignment = Alignment.Center) { face(Modifier.fillMaxWidth()) }
-                Column(Modifier.weight(1f).fillMaxHeight()) { chat(Modifier.weight(1f)); Spacer(Modifier.height(12.dp)); ConfirmBar(); AskBar() }
+                Column(Modifier.weight(1f).fillMaxHeight()) { chat(Modifier.weight(1f)); Spacer(Modifier.height(12.dp)); AgentsAskBar { wantAgents = true }; ConfirmBar(); AskBar() }
             }
         } else {
             Column(Modifier.fillMaxSize().padding(16.dp).imePadding()) {
@@ -212,6 +226,7 @@ class MainActivity : ComponentActivity() {
                 Spacer(Modifier.height(12.dp))
                 chat(Modifier.weight(1f))
                 Spacer(Modifier.height(10.dp))
+                AgentsAskBar { wantAgents = true }
                 ConfirmBar()
                 AskBar()
             }

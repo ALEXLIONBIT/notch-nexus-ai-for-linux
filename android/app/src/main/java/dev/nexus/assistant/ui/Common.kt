@@ -83,6 +83,12 @@ fun chipColor() = if (Look.theme.dark) Color(0xFF2A2F36) else Color(0xFFEEF1F4)
 /** Barra in basso: microfono/stop + scrivi un comando. */
 @Composable
 fun AskBar(modifier: Modifier = Modifier) {
+    // il microfono senza permesso: lo chiede e poi ascolta
+    val micPerm = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) Core.listen() else Core.detail = tr("Microfono negato: Impostazioni → App → NEXUS → Autorizzazioni → Microfono")
+    }
+    androidx.compose.runtime.LaunchedEffect(Core.micAsk) { if (Core.micAsk > 0) micPerm.launch(android.Manifest.permission.RECORD_AUDIO) }
     val th = Look.theme
     var text by remember { mutableStateOf("") }
     val busy = Core.state != "idle" && Core.state != "error"

@@ -69,6 +69,8 @@ class Nexus:
         self.chat = None                       # chat in corso (vedi chats.py)
         self.bmcp = None                       # Playwright MCP (browsermcp.py)
         self.bmcp_status = {"state": "off", "browser": "", "text": ""}
+        self.agents = None                     # agenti di programmazione (agents.py)
+        self.agent_voice = threading.Lock()    # le domande degli agenti a voce: una alla volta
 
     # ---------- avvio ----------
     def start(self):
@@ -86,6 +88,8 @@ class Nexus:
         self.voice = Voice(self.cfg, self.bus, self.ears)
         self.set_state("loading", "Carico il riconoscimento vocale…")
         self.stt = Stt(self.cfg, progress=lambda text, pct=-1: self.set_state("loading", text))
+        from .agents import Manager
+        self.agents = Manager(self.cfg, on_event=self.on_agent_event)
         self.brain = Brain(self.cfg, Tools(Ctx(self)), Ctx(self))
         if self.cfg.get("browser_mcp", True):
             threading.Thread(target=self.browser_start, daemon=True).start()
@@ -95,6 +99,7 @@ class Nexus:
             gateway.start()
             gateway.Handler.status_cb = self.remote_status
             gateway.Handler.cfg = self.cfg
+            gateway.Handler.agents = self.agents
             gateway.Handler.apply_cb = lambda i: threading.Thread(target=self.deps_apply, args=(i,), daemon=True).start()
         except OSError as e:
             print("gateway non avviato:", e)
@@ -128,6 +133,8 @@ class Nexus:
         self.bus.emit("state", state=self.state, detail=getattr(self, "detail", ""))
         self._emit_chat()
         self.bus.emit("browser_mcp", **self.bmcp_status)
+        if self.agents is not None:
+            self.bus.emit("agents", list=self.agents.list())
 
     # ---------- comandi dalla UI ----------
     def on_command(self, msg):
@@ -159,6 +166,8 @@ class Nexus:
             self.bus.emit("stt_result", text=text, seconds=round(time.time() - t0, 2), device=self.stt.device)
         elif t == "config":
             self.apply_config(msg.get("config", {}))
+        elif t.startswith("agent_") and self.agents is not None:
+            threading.Thread(target=self.agent_command, args=(t, msg), daemon=True).start()
         elif t == "update_check":
             threading.Thread(target=self.update_check, daemon=True).start()
             threading.Thread(target=self.deps_check, daemon=True).start()
@@ -897,13 +906,17 @@ class Nexus:
 
     def _others(self, task):
         """Per il cervello: gli altri compiti in corso (così sa rispondere a "a che punto sei?")."""
+        out = ""
+        if self.agents is not None and (rows := self.agents.summary()):
+            out = ("\n\nAGENTI DI PROGRAMMAZIONE AL LAVORO (comandali con agent_send/agent_answer/agent_status/agent_stop; "
+                   "'sì'/'no' detti dall'utente subito dopo una richiesta di permesso vanno ad agent_answer):\n" + rows)
         live = [t for t in self._live() if t is not task and t.text]
         if not live:
-            return ""
+            return out
         lines = [f"- «{t.text[:120]}»" + (f" (desktop {t.desktop})" if t.desktop else "")
                  + (f", adesso: {t.step}" if t.step else "") for t in live]
-        return ("\n\nALTRI COMPITI IN CORSO (li sta facendo in parallelo un'altra parte di te: non rifarli e non "
-                "fermarli; se l'utente chiede a che punto sono, rispondi con queste informazioni):\n" + "\n".join(lines))
+        return out + ("\n\nALTRI COMPITI IN CORSO (li sta facendo in parallelo un'altra parte di te: non rifarli e non "
+                      "fermarli; se l'utente chiede a che punto sono, rispondi con queste informazioni):\n" + "\n".join(lines))
 
     def before_tool(self, task, name, args):
         """Prima di ogni tool di un compito: le mani (schermo/mouse/browser) le usa un compito alla volta e
@@ -1050,6 +1063,115 @@ class Nexus:
             if empty:
                 self.bus.emit("session", start=False)
             self._settle()
+
+    # ---------- agenti di programmazione (agents.py)
+    def agent_command(self, t, msg):
+        """Tasti del notch e della chat: agent_answer, agent_send, agent_stop, agent_start, agent_get."""
+        try:
+            if t == "agent_answer":
+                self.agents.answer(msg.get("id", ""), msg.get("choice", "no"), source="button", perm_id=msg.get("perm"))
+            elif t == "agent_send":
+                self.agents.send(msg.get("id", ""), msg.get("text", ""), "pc")
+            elif t == "agent_stop":
+                self.agents.stop(msg.get("id", ""))
+            elif t == "agent_start":
+                self.agents.start(msg.get("agent", ""), msg.get("folder", ""), msg.get("task", ""), "pc")
+            elif t == "agent_get":
+                job = self.agents.get(msg.get("id", ""))
+                self.bus.emit("agent_detail", job=job.public(full=True) if job else None)
+            elif t == "agent_projects":
+                from .agents import projects, available
+                self.bus.emit("agent_projects", list=projects(refresh=True)[:40], agents=available())
+        except Exception as e:
+            self.bus.emit("log", text=f"Agenti: {e}")
+
+    def on_agent_event(self, job, kind, data):
+        self.bus.emit("agents", list=self.agents.list())
+        if kind == "step":
+            self.bus.emit("agent_step", id=job.id, text=data.get("text", ""))
+            return
+        voice = self.cfg.get("agents_voice", True) and self.voice is not None
+        if kind == "permission":
+            self.bus.emit("log", text=f"🤖 {job.label} ({job.folder}) chiede: {data.get('title', '')}")
+            if voice:
+                threading.Thread(target=self._agent_ask, args=(job, data), daemon=True).start()
+        elif kind == "turn_end" and not data.get("queued"):
+            self._chat_add("assistant", f"🤖 {job.label} · {job.folder}: {data.get('text', '')}")
+            if voice:
+                threading.Thread(target=self._agent_done, args=(job, data), daemon=True).start()
+        elif kind == "error":
+            self._chat_add("assistant", f"🤖 {job.label} · {job.folder}: errore, {data.get('text', '')}")
+            if voice:
+                from .agents import speakable
+                threading.Thread(target=self.say, args=(None, f"{job.label} si è fermato: {speakable(data.get('text', ''), 160)}"),
+                                 daemon=True).start()
+
+    @staticmethod
+    def _agent_wants(data):
+        from .agents import speakable
+        what = speakable(data.get("detail") or data.get("title") or "", 140)
+        verb = {"execute": "eseguire", "edit": "modificare", "delete": "cancellare", "move": "spostare",
+                "fetch": "aprire"}.get(data.get("kind"), "usare")
+        return f"{verb} {what}".strip()
+
+    def _agent_ask(self, job, data):
+        try:
+            self._agent_ask_voice(job, data)
+        finally:
+            self._settle()
+
+    def _agent_ask_voice(self, job, data):
+        """Permesso di un agente a voce: "Claude in nexus vuole eseguire npm test. Sì, sempre o no?"."""
+        def still():
+            return job.pending is not None and job.pending["id"] == data.get("id")
+        with self.agent_voice:
+            if not still():
+                return
+            head = f"{job.label} in {job.folder} vuole {self._agent_wants(data)}."
+            if data.get("danger"):
+                self.say(None, head + " È un comando delicato: confermalo col tasto.")
+                return
+            self.say(None, head + " Sì, sempre o no?")
+            for _ in range(2):
+                if not still():
+                    return
+                ans = self.listen_once(None, wait=8.0, block=False)
+                if not still() or not ans:
+                    return            # silenzio: la richiesta resta (tasto, telefono, "Ehi Nexus, di' sì a Claude")
+                choice = "always" if re.search(r"\b(sempre|always)\b", ans, re.I) else \
+                    "no" if NO.search(ans) else "yes" if YES.search(ans) else None
+                if choice:
+                    try:
+                        self.agents.answer(job, choice, source="voice", perm_id=data.get("id"))
+                        self.voice.beep("wake")
+                    except Exception as e:
+                        self.say(None, str(e))
+                    return
+                self.say(None, "Non ho capito: sì, sempre o no?")
+
+    def _agent_done(self, job, data):
+        try:
+            self._agent_done_voice(job, data)
+        finally:
+            self._settle()
+
+    def _agent_done_voice(self, job, data):
+        """Fine turno di un agente: il risultato in breve; se è una domanda ascolta la risposta e gliela manda."""
+        from .agents import speakable
+        text = speakable(data.get("text", ""), 280) or "fatto"
+        with self.agent_voice:
+            if data.get("status") != "question":
+                self.say(None, f"{job.label} ha finito in {job.folder}: {text}")
+                return
+            self.say(None, f"{job.label} in {job.folder} chiede: {text}")
+            ans = self.listen_once(None, wait=7.0, block=False)
+            if ans and job.status == "question" and not T.is_stop(ans, self.cfg.get("agent_name") or ""):
+                try:
+                    self.agents.send(job, ans, "pc")
+                    self.bus.emit("log", text=f"→ {job.label}: {ans}")
+                    self.voice.beep("wake")
+                except Exception as e:
+                    self.say(None, str(e))
 
     def confirm(self, question, task=None):
         if self.cfg.get("auto_mode"):                       # automode: niente domande

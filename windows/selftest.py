@@ -306,6 +306,37 @@ def main():
         assert ("Windows" if IS_WIN else "Linux") in sysmsg, sysmsg[:200]
         return f"risposta: {reply} ({len(calls)} chiamate, tool usato: system_info)"
 
+    @check("agents")
+    def _():
+        # agenti di programmazione (Claude Code, Codex…): nomi, regole dei permessi, comandi pericolosi, gateway
+        import tempfile, urllib.request
+        from nexus import agents, gateway
+        assert agents.agent_key("di' a Claude Code") == "claude" and agents.agent_key("codex") == "codex"
+        assert agents.agent_key("pippo") is None
+        assert agents.DANGER.search("rm -rf build") and agents.DANGER.search("git push origin main")
+        assert not agents.DANGER.search("npm test") and not agents.DANGER.search("git status")
+        assert agents.asks_question("Fatto. Vuoi anche i test?") and not agents.asks_question("Fatto.")
+        with tempfile.TemporaryDirectory() as d:
+            m = agents.Manager({"agents_policy": "edits"})
+            job = agents.Job("c1", "claude", d, "prova", "pc")
+            assert m._policy(job, "read", [], False)
+            assert m._policy(job, "edit", [os.path.join(d, "a.py")], False)
+            assert not m._policy(job, "edit", ["/etc/passwd"], False)
+            assert not m._policy(job, "execute", [], False) and not m._policy(job, "edit", [os.path.join(d, "a.py")], True)
+            assert agents.find_project(d) == d
+            gateway.Handler.agents = m
+            gateway.Handler.cfg = {"agents_remote": True}
+            srv = gateway.start(port=0)
+            try:
+                port = srv.server_address[1]
+                r = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/nexus/agents", timeout=10).read())
+                assert r["ok"] and set(r["agents"]) == {"claude", "codex", "gemini", "opencode"}, r
+            finally:
+                srv.shutdown()
+                gateway.Handler.agents = None
+        ready = [k for k, v in agents.available().items() if v["ready"]]
+        return "regole ok, gateway ok, pronti: " + (", ".join(ready) or "nessuno (normale nelle build)")
+
     @check("image_api")
     def _():
         # immagini da un servizio: finto server locale in stile OpenAI, poi la scelta "da un cervello"

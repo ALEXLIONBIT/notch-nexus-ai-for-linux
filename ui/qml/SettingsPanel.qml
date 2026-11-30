@@ -286,6 +286,36 @@ Rectangle {
                 color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 11 }
             }
 
+            // ---------- agenti di programmazione ----------
+            Section { text: tr.t("Agenti") }
+            Text {
+                Layout.preferredWidth: col.width; wrapMode: Text.Wrap
+                text: tr.t("Di' “di' a Claude di …” o “fai fare a Codex …”: Claude Code, Codex, Gemini e opencode lavorano in background nei tuoi progetti e NEXUS ti gira i loro permessi e le loro domande, anche su telefono e orologio.")
+                color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 11 }
+            }
+            Heading { text: tr.t("Permessi") }
+            Chips {
+                options: ["ask", "edits", "all"]
+                labels: [tr.t("Chiedi tutto"), tr.t("Modifiche nel progetto da sole"), tr.t("Tutto da solo")]
+                current: panel.cfg.agents_policy || "edits"
+                onPicked: v => panel.sendCfg("agents_policy", v)
+            }
+            Text {
+                Layout.preferredWidth: col.width; wrapMode: Text.Wrap
+                text: tr.t("Letture e ricerche passano sempre. I comandi pericolosi (rm -r, git push, sudo…) li chiede sempre e si confermano solo col tasto.")
+                color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 11 }
+            }
+            Chips {
+                options: ["on", "off"]; labels: [tr.t("Leggi a voce richieste e risultati"), tr.t("Solo sullo schermo")]
+                current: panel.cfg.agents_voice === false ? "off" : "on"
+                onPicked: v => panel.sendCfg("agents_voice", v === "on")
+            }
+            Chips {
+                options: ["on", "off"]; labels: [tr.t("Anche da telefono e orologio"), tr.t("Solo da questo PC")]
+                current: panel.cfg.agents_remote === false ? "off" : "on"
+                onPicked: v => panel.sendCfg("agents_remote", v === "on")
+            }
+
             // ---------- ascolto ----------
             Section { text: tr.t("Ascolto") }
             Heading { text: tr.t("Come si chiama") }

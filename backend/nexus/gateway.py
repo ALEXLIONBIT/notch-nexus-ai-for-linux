@@ -4,6 +4,10 @@ Esposta solo ai tuoi dispositivi con:  tailscale serve --bg --tcp 11434 tcp://lo
 - /v1/images/generations  → immagini con Z-Image-Turbo (API compatibile OpenAI)
 - /nexus/status            → versione di NEXUS e aggiornamenti attorno (Ollama, modelli, sistema) per il telefono
 - /nexus/deps_apply        → il telefono chiede di aggiornare i modelli di Ollama su questo PC
+- /nexus/agents…           → agenti di programmazione (Claude Code, Codex, Gemini, opencode) dal telefono/orologio:
+    GET  /nexus/agents                lavori + agenti disponibili     GET /nexus/agents/wait?since=N  attesa lunga
+    GET  /nexus/agents/job?id=c1      dettaglio con registro          GET /nexus/agents/projects      progetti
+    POST /nexus/agents/start {agent, folder, task, from}   /send {id, text}   /answer {id, perm, choice}   /stop {id}
 - tutto il resto           → inoltrato a Ollama, ma in coda se la GPU sta facendo un'immagine
 """
 import base64
@@ -11,6 +15,7 @@ import http.client
 import json
 import threading
 import time
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import gpu, imagegen
@@ -24,6 +29,7 @@ class Handler(BaseHTTPRequestHandler):
     status_cb = None         # () -> dict: versione e aggiornamenti di questo PC
     apply_cb = None          # (id) -> None: aggiorna una voce (dal telefono solo "models")
     cfg = None               # impostazioni di NEXUS: servono per i modelli che girano su llama.cpp
+    agents = None            # agents.Manager: gli agenti di programmazione
 
     def log_message(self, *a):
         pass
@@ -41,6 +47,8 @@ class Handler(BaseHTTPRequestHandler):
         return self.rfile.read(n) if n else b""
 
     def do_POST(self):
+        if self.path.startswith("/nexus/agents"):
+            return self._agents("POST")
         if self.path.rstrip("/").endswith("/images/generations"):
             return self._image()
         if self.path.rstrip("/") == "/nexus/deps_apply":
@@ -55,6 +63,8 @@ class Handler(BaseHTTPRequestHandler):
         self._proxy("POST")
 
     def do_GET(self):
+        if self.path.startswith("/nexus/agents"):
+            return self._agents("GET")
         if self.path.rstrip("/") == "/nexus/status":
             if not Handler.status_cb:
                 return self._send(404, {"error": "non disponibile"})
@@ -63,6 +73,54 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self._send(500, {"error": str(e)[:200]})
         self._proxy("GET")
+
+    def _agents(self, method):
+        """Agenti dal telefono e dall'orologio (solo i tuoi dispositivi: il gateway è su 127.0.0.1 + tailscale serve)."""
+        m = Handler.agents
+        if m is None:
+            return self._send(503, {"ok": False, "error": "NEXUS si sta avviando"})
+        if Handler.cfg is not None and not Handler.cfg.get("agents_remote", True):
+            return self._send(403, {"ok": False, "error": "Sul PC gli agenti da telefono sono spenti (Personalizza → Agenti)"})
+        from . import agents as A
+        u = urllib.parse.urlsplit(self.path)
+        path = u.path.rstrip("/")
+        q = dict(urllib.parse.parse_qsl(u.query))
+        try:
+            if method == "GET":
+                if path == "/nexus/agents":
+                    return self._send(200, {"ok": True, "agents": A.available(), "jobs": m.list(), "seq": m.seq,
+                                            "policy": (Handler.cfg or {}).get("agents_policy", "edits")})
+                if path == "/nexus/agents/wait":
+                    return self._send(200, {"ok": True, **m.wait(int(q.get("since") or 0), float(q.get("timeout") or 25))})
+                if path == "/nexus/agents/job":
+                    job = m.get(q.get("id", ""))
+                    if not job:
+                        return self._send(404, {"ok": False, "error": "lavoro non trovato"})
+                    return self._send(200, {"ok": True, "job": job.public(full=True)})
+                if path == "/nexus/agents/projects":
+                    return self._send(200, {"ok": True, "projects": A.projects()[:60]})
+                return self._send(404, {"ok": False, "error": "non c'è"})
+            try:
+                body = json.loads(self._body() or b"{}")
+            except ValueError:
+                body = {}
+            src = str(body.get("from") or "phone")[:10]
+            if path == "/nexus/agents/start":
+                job = m.start(body.get("agent", ""), body.get("folder", ""), body.get("task", ""), src)
+            elif path == "/nexus/agents/send":
+                job = m.send(body.get("id", ""), body.get("text", ""), src)
+            elif path == "/nexus/agents/answer":
+                job = m.answer(body.get("id", ""), body.get("choice", "no"), source="voice" if body.get("voice") else "button",
+                               perm_id=body.get("perm") or None)
+            elif path == "/nexus/agents/stop":
+                job = m.stop(body.get("id", ""))
+            else:
+                return self._send(404, {"ok": False, "error": "non c'è"})
+            return self._send(200, {"ok": True, "job": job.public()})
+        except (ValueError, PermissionError) as e:
+            return self._send(400, {"ok": False, "error": str(e)[:400]})
+        except Exception as e:
+            return self._send(500, {"ok": False, "error": str(e)[:400]})
 
     def _image(self):
         try:

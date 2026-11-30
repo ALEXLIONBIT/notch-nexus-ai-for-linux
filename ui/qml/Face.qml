@@ -107,6 +107,8 @@ Rectangle {
             Layout.fillWidth: true
         }
 
+        AgentsPanel { s: face.s; Layout.fillWidth: true; Layout.maximumWidth: 760; Layout.alignment: Qt.AlignHCenter; fontSize: 15 }
+
         RowLayout {
             visible: face.s.confirmText !== ""
             Layout.alignment: Qt.AlignHCenter

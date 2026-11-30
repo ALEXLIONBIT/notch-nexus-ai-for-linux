@@ -35,6 +35,14 @@ Con un clic diventa un **casco robot a schermo intero** con il volto a LED, comp
   o un altro provider con indirizzo, chiave e modello (OpenAI, Google Nano Banana, OpenRouter, xAI, Together FLUX,
   qualsiasi server compatibile OpenAI). Lo stesso su telefono (Configura → Immagini) e orologio: l'orologio chiede
   l'immagine al telefono, che la salva in Galleria, e la mostra sullo schermo
+- **Capo degli agenti di programmazione**: "Ehi Nexus, di' a Claude di sistemare i test in nexus e a Codex di scrivere il
+  README di dama gpu" → **Claude Code, Codex, Gemini CLI e opencode** lavorano in background nei tuoi progetti, senza aprire
+  un terminale (protocollo ACP; per Claude e Codex NEXUS installa da solo gli adattatori `claude-agent-acp` e `codex-acp`
+  con npm). Quando un agente chiede un permesso NEXUS te lo legge ("Claude vuole eseguire npm test. Sì, sempre o no?") e
+  lo mostra nel notch con i tasti; le sue domande te le gira e ti dice quando ha finito. Lo stesso da telefono (scheda
+  *Agenti* e notifiche con Sì/No, che arrivano anche sull'orologio) e dall'orologio (a voce o dalla sua schermata).
+  Regola dei permessi in Personalizza → *Agenti*: chiedi tutto, modifiche nel progetto da sole (predefinita), tutto da solo.
+  I comandi pericolosi (rm -r, git push, sudo…) li chiede sempre e si confermano solo col tasto, mai a voce
 - **Aggiornamenti**: Personalizza → Aggiornamenti → "Aggiorna ora" (git pull + riavvio). Anche l'app Android
   si aggiorna da sola dalle release
 - **Modelli quantizzati**: Personalizza → Modelli → *Quantizzazioni* mostra tutte le versioni (q4_K_M, q8_0, bf16…) di

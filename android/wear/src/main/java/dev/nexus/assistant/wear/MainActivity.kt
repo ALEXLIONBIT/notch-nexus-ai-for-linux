@@ -166,7 +166,7 @@ private fun App() {
     MaterialTheme {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             SwipeDismissableNavHost(nav, startDestination = "home") {
-                composable("home") { Home(onChat = { nav.navigate("chat") }, onSettings = { nav.navigate("settings") }) }
+                composable("home") { Home(onChat = { nav.navigate("chat") }, onSettings = { nav.navigate("settings") }, onAgents = { nav.navigate("agents") }) }
                 composable("chat") { ChatScreen(onList = { nav.navigate("chats") }) }
                 composable("chats") { ChatsListScreen(onOpen = { nav.popBackStack() }) }
                 composable("settings") { SettingsScreen(onBrain = { nav.navigate("brain") }, onTailscale = { nav.navigate("tailscale") }, onAssist = { nav.navigate("assist") }) }
@@ -175,6 +175,7 @@ private fun App() {
                 composable("brain") { BrainScreen(onManual = { nav.navigate("manual") }, onDevice = { nav.navigate("device") }) }
                 composable("device") { DeviceModelsScreen() }
                 composable("manual") { ManualScreen(onDone = { nav.popBackStack() }) }
+                composable("agents") { AgentsScreen() }
             }
             if (Core.confirmText.isNotEmpty()) ConfirmOverlay()
             if (Core.torch) Box(Modifier.fillMaxSize().background(Color.White).clickable { Core.torch = false })
@@ -190,9 +191,11 @@ private fun App() {
 
 // ====================================================================== HOME
 @Composable
-private fun Home(onChat: () -> Unit, onSettings: () -> Unit) {
+private fun Home(onChat: () -> Unit, onSettings: () -> Unit, onAgents: () -> Unit) {
     val act = LocalContext.current as MainActivity
     val busy = Core.state in setOf("listening", "thinking", "acting", "speaking")
+    LaunchedEffect(Unit) { while (true) { Agents.refresh(); kotlinx.coroutines.delay(15_000) } }   // agenti sul PC che aspettano te
+    val asks = Agents.jobs.count { it.pending != null || it.status == "question" }
     Scaffold(timeText = { TimeText() }, vignette = { Vignette(VignettePosition.TopAndBottom) }) {
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center) {
@@ -214,6 +217,10 @@ private fun Home(onChat: () -> Unit, onSettings: () -> Unit) {
                 Core.reply.isNotBlank() && Core.state == "idle" -> Core.reply
                 else -> Look.statusText
             }
+            if (asks > 0) Text("🤖 " + tr("Agenti in attesa: {}", asks), color = Color(0xFFFFC861), fontSize = 11.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.clickable { onAgents() }.padding(2.dp))
+            else if (Agents.jobs.any { it.active }) Text("🤖 " + tr("agenti al lavoro"), color = Color(0xFFB0B8C0), fontSize = 10.sp,
+                modifier = Modifier.clickable { onAgents() }.padding(2.dp))
             Text(line, color = if (Core.state == "error") Red else Color(0xFFE8ECF0), fontSize = 12.sp, textAlign = TextAlign.Center,
                 maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 14.sp, modifier = Modifier.fillMaxWidth(0.9f).height(44.dp)
                     .clickable(enabled = Core.reply.isNotBlank()) { onChat() })

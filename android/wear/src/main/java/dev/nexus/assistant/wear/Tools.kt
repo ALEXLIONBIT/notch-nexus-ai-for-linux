@@ -63,10 +63,11 @@ class Tools(private val ctx: Context, private val onStep: (String) -> Unit, priv
             "Scrivi il prompt in inglese, dettagliato.", JSONObject().put("prompt", s("descrizione dettagliata in inglese"))
             .put("shape", e("quadrata", "verticale", "orizzontale")), listOf("prompt")),
         fn("set_mode", "Automode ('auto': niente conferme) o modalità manuale ('manuale').", JSONObject().put("mode", e("auto", "manuale")), listOf("mode")),
-    ))
+    ) + dev.nexus.llama.AgentsApi.toolSchemas())       // agenti di programmazione sul PC (Claude Code, Codex…)
 
     suspend fun call(name: String, a: JSONObject): ToolResult = try {
-        ToolResult(withContext(Dispatchers.IO) { run(name, a) })
+        if (name.startsWith("agent_")) { onStep(tr("Agenti sul PC…")); ToolResult(Agents.tool(name, a)) }
+        else ToolResult(withContext(Dispatchers.IO) { run(name, a) })
     } catch (e: Exception) { ToolResult("Errore in $name: ${e.message?.take(200)}") }
 
     private fun start(i: Intent) { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); ctx.startActivity(i) }

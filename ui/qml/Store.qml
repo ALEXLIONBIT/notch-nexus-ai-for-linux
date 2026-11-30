@@ -45,6 +45,9 @@ Item {
     property bool permsSeen: false
     property var browserMcp: ({ state: "off", browser: "", text: "" })
     property var wakeVoice: ({ ready: false, step: 0, text: "" })   // la tua voce come parola di attivazione       // primo avvio su Linux: passo tr.t("Permessi") già visto
+    property var agents: []             // agenti di programmazione: {id, label, folder, status, pending, last…}
+    property var agentSteps: ({})        // id → ultimo passo dell'agente
+    readonly property bool agentAsks: agents.some(a => !!a.pending)
     property var tasks: []              // compiti in corso (più di uno insieme): {id, text, desktop, step, waiting}
     property int curDesktop: 0
     property string toastText: ""
@@ -231,6 +234,8 @@ Item {
                 while (stepsModel.count > 5) stepsModel.remove(0)
                 break
             case "image": store.image = "file:///" + d.path.replace(/\\/g, "/").replace(/^\/+/, "") + tr.t("?t=") + Date.now(); break
+            case "agents": store.agents = d.list || []; break
+            case "agent_step": { const m = Object.assign({}, store.agentSteps); m[d.id] = d.text; store.agentSteps = m; break }
             case "tasks": store.tasks = d.list || []; store.curDesktop = d.current || 0; break
             case "tailscale": store.tailscale = d; break
             case "perms": store.perms = d; break
