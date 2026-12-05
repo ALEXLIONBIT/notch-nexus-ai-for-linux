@@ -696,17 +696,29 @@ fun ImagesSection() {
         "custom" -> {
             Chips(IA.SERVICES.map { it.key }, IA.SERVICES.map { tr(it.label) }, Prefs.imgService) { k ->
                 val sv = IA.SERVICES.first { it.key == k }
-                Prefs.imgService = k; Prefs.imageUrl = sv.url; Prefs.imgModel = sv.model; found = emptyList(); save()
+                Prefs.imgService = k; Prefs.imageUrl = sv.url; Prefs.imgModel = sv.model
+                Prefs.imgKeyBrain = I.brainFor(sv.url)?.id ?: ""      // stesso servizio di un cervello: uso la sua chiave
+                found = emptyList(); save()
             }
             NexusField(Prefs.imageUrl, tr("Indirizzo (es. http://100.x.y.z:11434)")) { Prefs.imageUrl = it.trim(); save() }
-            NexusField(Prefs.imgKey, tr("Chiave API (se il servizio la chiede)"), password = true) { Prefs.imgKey = it.trim(); save() }
+            val keyBrains = I.keyBrains()
+            if (keyBrains.isNotEmpty()) {
+                Text(tr("Chiave API"), color = th.ink, fontWeight = FontWeight.SemiBold)
+                val cur = Prefs.imgKeyBrain.takeIf { id -> keyBrains.any { it.id == id } } ?: ""
+                Chips(listOf("") + keyBrains.map { it.id }, listOf(tr("La scrivo io")) + keyBrains.map { tr("Chiave di {}", it.name) }, cur) {
+                    Prefs.imgKeyBrain = it; found = emptyList(); save()
+                }
+            }
+            if (keyBrains.none { it.id == Prefs.imgKeyBrain })
+                NexusField(Prefs.imgKey, tr("Chiave API (se il servizio la chiede)"), password = true) { Prefs.imgKey = it.trim(); save() }
+            else Text(tr("Uso la chiave già messa nel cervello: se la cambi lì, cambia anche qui."), color = th.inkSoft, fontSize = 12.sp)
         }
     }
     if (Prefs.imgMode != "auto") {
         NexusField(Prefs.imgModel, tr("Modello (vuoto = quello consigliato)")) { Prefs.imgModel = it.trim(); save() }
         SoftButton(tr("Trova modelli"), Modifier.fillMaxWidth()) {
             val (url, key) = if (Prefs.imgMode == "brain") Prefs.providers.firstOrNull { it.id == Prefs.imgBrain }.let { (it?.baseUrl ?: "") to (it?.apiKey ?: "") }
-                else Prefs.imageUrl to Prefs.imgKey
+                else Prefs.imageUrl to I.customKey()
             msg = tr("Cerco…")
             scope.launch {
                 runCatching { I.models(url, key) }

@@ -47,7 +47,7 @@ object WatchSync {
             .put("speechRate", Prefs.speechRate.toDouble()).put("speechPitch", Prefs.speechPitch.toDouble())
             .put("autoMode", Prefs.autoMode)
             .put("image", JSONObject().put("mode", Prefs.imgMode).put("brain", Prefs.imgBrain).put("service", Prefs.imgService)
-                .put("url", Prefs.imageUrl).put("key", Prefs.imgKey).put("model", Prefs.imgModel)).toString()
+                .put("url", Prefs.imageUrl).put("key", Images.customKey()).put("model", Prefs.imgModel)).toString()
     }
 
     /** Dopo ogni salvataggio delle impostazioni (raggruppa i salvataggi ravvicinati). */

@@ -70,6 +70,7 @@ object Prefs {
     var imgBrain by mutableStateOf("")          // id del cervello per le immagini
     var imgService by mutableStateOf("nexus")   // servizio scelto in "Altro provider" (vedi ImageApi.SERVICES)
     var imgKey by mutableStateOf("")
+    var imgKeyBrain by mutableStateOf("")       // "Altro provider": id del cervello di cui riusare la chiave ("" = scritta a mano)
     var imgModel by mutableStateOf("")          // vuoto = quello consigliato
 
     // aspetto (stessi nomi del PC)
@@ -116,6 +117,7 @@ object Prefs {
         imgBrain = sp.getString("imgBrain", "") ?: ""
         imgService = sp.getString("imgService", "nexus") ?: "nexus"
         imgKey = sp.getString("imgKey", "") ?: ""
+        imgKeyBrain = sp.getString("imgKeyBrain", "") ?: ""
         imgModel = sp.getString("imgModel", "") ?: ""
         theme = sp.getString("theme", theme)!!
         led = sp.getInt("led", led); accent = sp.getInt("accent", 0)
@@ -137,7 +139,7 @@ object Prefs {
         sp.edit()
             .putString("providers", a.toString()).putString("activeProvider", activeProvider)
             .putString("userName", userName).putString("agentName", agentName).putString("personality", personality).putBoolean("wakeAlways", wakeAlways).putString("imageUrl", imageUrl)
-            .putString("imgMode", imgMode).putString("imgBrain", imgBrain).putString("imgService", imgService).putString("imgKey", imgKey).putString("imgModel", imgModel).putString("theme", theme)
+            .putString("imgMode", imgMode).putString("imgBrain", imgBrain).putString("imgService", imgService).putString("imgKey", imgKey).putString("imgKeyBrain", imgKeyBrain).putString("imgModel", imgModel).putString("theme", theme)
             .putInt("led", led).putInt("accent", accent).putInt("shellCustom", shellCustom).putInt("bgCustom", bgCustom)
             .putString("eyeStyle", eyeStyle).putString("mouthStyle", mouthStyle).putString("dotShape", dotShape)
             .putString("helmetShape", helmetShape).putString("antenna", antenna).putBoolean("ears", ears)

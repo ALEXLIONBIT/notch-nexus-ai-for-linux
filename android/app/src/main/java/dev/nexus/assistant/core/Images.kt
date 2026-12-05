@@ -36,7 +36,7 @@ object Images {
     fun target(): Target = when (Prefs.imgMode) {
         "brain" -> fromBrain(Prefs.providers.firstOrNull { it.id == Prefs.imgBrain }
             ?: error(tr("Il cervello scelto per le immagini non c'è più: sceglilo in Configura → Immagini")), Prefs.imgModel)
-        "custom" -> Target(Prefs.imageUrl, Prefs.imgKey, Prefs.imgModel, Prefs.imageUrl.removePrefix("https://").removePrefix("http://").substringBefore('/'))
+        "custom" -> Target(Prefs.imageUrl, customKey(), Prefs.imgModel, Prefs.imageUrl.removePrefix("https://").removePrefix("http://").substringBefore('/'))
         else -> {
             val pc = Prefs.providers.firstOrNull { it.kind == "ollama" && !it.baseUrl.trimEnd('/').endsWith("/v1") && !LocalOllama.isLocal(it) }
             val online = (listOfNotNull(Prefs.active()) + Prefs.providers)
@@ -48,6 +48,17 @@ object Images {
             }
         }
     }
+
+    private fun host(url: String) = url.trim().removePrefix("https://").removePrefix("http://").substringBefore('/').substringBefore(':').lowercase()
+
+    /** Cervelli con una chiave API, da riusare in "Altro provider" senza riscriverla. */
+    fun keyBrains(): List<Provider> = Prefs.providers.filter { it.apiKey.isNotBlank() }
+
+    /** Il cervello che parla con lo stesso servizio (stesso indirizzo), se ha una chiave. */
+    fun brainFor(url: String): Provider? = host(url).takeIf { it.isNotBlank() }?.let { h -> keyBrains().firstOrNull { host(it.baseUrl) == h } }
+
+    /** Chiave di "Altro provider": quella del cervello scelto (sempre aggiornata) oppure quella scritta a mano. */
+    fun customKey(): String = keyBrains().firstOrNull { it.id == Prefs.imgKeyBrain }?.apiKey ?: Prefs.imgKey
 
     /** Descrizione breve per le impostazioni: "gpt-image-1 · OpenAI". */
     fun describe(): String = runCatching { target() }.fold(
