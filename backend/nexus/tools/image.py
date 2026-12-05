@@ -11,7 +11,7 @@ SHAPES = {"quadrata": (1024, 1024), "verticale": (768, 1024), "orizzontale": (10
       {"prompt": {"type": "string", "description": "descrizione dettagliata in inglese"},
        "shape": {"type": "string", "enum": list(SHAPES)}}, ["prompt"])
 def generate_image(ctx, prompt, shape="quadrata"):
-    w, h = SHAPES.get(shape, (1024, 1024))
+    w, h = imagegen.dims(ctx.cfg, shape if shape in SHAPES else "quadrata")   # risoluzione di Personalizza → Immagini
     from ..osys import IS_WIN
     remote = imagegen.remote(ctx.cfg)
     if IS_WIN and not remote and not imagegen.available():

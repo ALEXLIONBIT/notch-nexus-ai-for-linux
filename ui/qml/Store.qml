@@ -18,6 +18,8 @@ Item {
     property var providerModels: []      // modelli caricati dal provider in modifica
     property var imageModels: []         // modelli di immagini trovati (Personalizza → Immagini)
     property string imageModelsMsg: ""
+    property var videoModels: []         // modelli video trovati (Personalizza → Video)
+    property string videoModelsMsg: ""
     property string providerMsg: ""
     property var update: ({ current: "", behind: 0, news: [], error: "" })
     // aggiornamenti di quello che sta attorno a NEXUS (Ollama, modelli, programmi del sistema)
@@ -271,6 +273,7 @@ Item {
                 break
             }
             case "image_models": store.imageModels = d.models; store.imageModelsMsg = d.error ? d.error : (d.models.length ? "" : tr.t("Nessun modello di immagini trovato: scrivi il nome a mano")); break
+            case "video_models": store.videoModels = d.models; store.videoModelsMsg = d.error ? d.error : (d.models.length ? "" : tr.t("Nessun modello video trovato: scrivi il nome a mano")); break
             case "provider_models": store.providerModels = d.models; store.providerMsg = d.models.length + tr.t(" modelli trovati"); store.providerOk = true; break
             case "provider_result": store.providerMsg = d.text; store.providerOk = d.ok; break
             case "session":

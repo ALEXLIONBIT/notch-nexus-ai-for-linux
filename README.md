@@ -34,7 +34,14 @@ Con un clic diventa un **casco robot a schermo intero** con il volto a LED, comp
   Oppure, da Personalizza → *Immagini*: uno dei cervelli già messi (OpenAI, Gemini, OpenRouter…) con il modello che vuoi,
   o un altro provider con indirizzo, chiave e modello (OpenAI, Google Nano Banana, OpenRouter, xAI, Together FLUX,
   qualsiasi server compatibile OpenAI). Lo stesso su telefono (Configura → Immagini) e orologio: l'orologio chiede
-  l'immagine al telefono, che la salva in Galleria, e la mostra sullo schermo
+  l'immagine al telefono, che la salva in Galleria, e la mostra sullo schermo. Si sceglie anche la **risoluzione**
+  (1024, 1536 o 2048) e l'**upscaler** AI (1080p, 1440p, 4K con Real-ESRGAN, fatto dal server NEXUS)
+- **Video con audio**: "fammi un video di 40 secondi di una barca in tempesta" → un server video (di solito il tuo PC
+  con **LTX-2.5** dietro la API key, oppure OpenAI Sora) lo crea in sottofondo. I video lunghi (fino a 60 s) si fanno a
+  pezzi da 5 s ripartendo ogni volta dall'**ultimo fotogramma**, così bastano 12 GB di VRAM; poi si uniscono con audio
+  normalizzato. Personalizza → *Video* (telefono: Configura → *Video*) sceglie risoluzione, upscaler (Real-ESRGAN o
+  SeedVR2), stacco netto o dissolvenza tra le parti, fade, formato WhatsApp. Si può animare l'ultima immagine creata e
+  chiedere titolo e voce narrante. Quando è pronto arriva in chat (e sul telefono una notifica e la Galleria)
 - **Capo degli agenti di programmazione**: "Ehi Nexus, di' a Claude di sistemare i test in nexus e a Codex di scrivere il
   README di dama gpu" → **Claude Code, Codex, Gemini CLI e opencode** lavorano in background nei tuoi progetti, senza aprire
   un terminale (protocollo ACP; per Claude e Codex NEXUS installa da solo gli adattatori `claude-agent-acp` e `codex-acp`
@@ -87,6 +94,7 @@ In `android/` c'è NEXUS per Android: **tieni premuto il tasto laterale** (al po
 - Fotocamera frontale/posteriore ("cosa vedi?"), terminale, automode, cervello di riserva se quello scelto non risponde
 - Stessi provider del PC (il tuo PC via Tailscale, OpenAI, Claude, Gemini, Groq…, o **Ollama sul telefono** dentro NEXUS)
 - Stesso aspetto: temi, colori, forme ed editor di disegno a LED; layout apposta per i tablet
+- Immagini e **video lunghi con audio** dal tuo PC (API key) o da altri servizi, con risoluzione e upscaler a scelta
 
 Scarica l'APK dalle [Release](https://github.com/ALEXLIONBIT/notch-nexus-ai-for-linux/releases). Poi in **Configura**:
 microfono, cervello, assistente digitale (Impostazioni → App → App predefinite → Assistente digitale → NEXUS)

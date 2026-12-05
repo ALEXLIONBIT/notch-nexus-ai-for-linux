@@ -116,12 +116,23 @@ def describe(cfg):
     return f"{r[2] or imageapi.default_model(r[0])} via {r[3]} (qualche secondo)"
 
 
-def generate(prompt, width=1024, height=1024, steps=8, seed=None, cfg=None):
+def dims(cfg, shape):
+    """Larghezza e altezza da Personalizza → Immagini (risoluzione = lato lungo) e dalla forma chiesta."""
+    try:
+        side = max(512, min(2048, int((cfg or {}).get("image_res") or 1024)))
+    except (TypeError, ValueError):
+        side = 1024
+    short = side * 3 // 4 // 16 * 16
+    return {"verticale": (short, side), "orizzontale": (side, short)}.get(shape, (side, side))
+
+
+def generate(prompt, width=1024, height=1024, steps=8, seed=None, cfg=None, upscale=None):
     """Genera un'immagine e ritorna il percorso del file. Con cfg segue la scelta di Personalizza → Immagini."""
     r = remote(cfg)
     if r:
         from . import imageapi
-        return imageapi.save(imageapi.generate(r[0], r[1], r[2], prompt, width, height), output_dir())
+        up = upscale if upscale is not None else (cfg.get("image_upscale") if cfg else None)
+        return imageapi.save(imageapi.generate(r[0], r[1], r[2], prompt, width, height, upscale=up), output_dir())
     if not available():
         raise RuntimeError("modello di immagini non installato" + ("" if IS_WIN else ": lancia scripts/install.sh"))
     width, height = (max(256, min(1280, int(v) // 16 * 16)) for v in (width, height))

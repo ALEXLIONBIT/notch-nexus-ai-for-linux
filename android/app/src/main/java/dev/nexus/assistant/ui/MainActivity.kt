@@ -206,6 +206,7 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.clip(RoundedCornerShape(18.dp))
                                 .background(if (line.fromUser) Look.led else chipColor()).padding(horizontal = 14.dp, vertical = 10.dp))
                         line.image?.let { GeneratedImage(it, Modifier.padding(top = 6.dp).fillMaxWidth(.8f)) }
+                        line.video?.let { GeneratedVideo(it, Modifier.padding(top = 6.dp).fillMaxWidth(.8f)) }
                     }
                 }
             }
@@ -274,6 +275,7 @@ class MainActivity : ComponentActivity() {
             Text(tr("Manuale: chiede conferma prima di comandi e azioni importanti. Auto: fa tutto da solo (puoi anche dire “mettiti in automode”)."), color = th.inkSoft, fontSize = 13.sp)
             Chips(listOf("manuale", "auto"), listOf(tr("Manuale"), tr("⚡ Auto")), if (Prefs.autoMode) "auto" else "manuale") { Prefs.autoMode = it == "auto"; Prefs.save() }
             ImagesSection()
+            VideosSection()
             Text(tr("Aggiornamenti"), color = th.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Text(tr("Versione installata: ") + dev.nexus.assistant.core.Updater.current(ctx) +
                 (dev.nexus.assistant.core.Updater.status.let { if (it.isBlank()) "" else " · $it" }), color = th.inkSoft, fontSize = 13.sp)

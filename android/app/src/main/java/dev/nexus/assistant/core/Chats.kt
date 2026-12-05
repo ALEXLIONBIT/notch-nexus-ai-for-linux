@@ -42,7 +42,7 @@ object Chats {
     fun save(ctx: Context, c: SavedChat) {
         if (c.lines.isEmpty()) return
         val o = JSONObject().put("id", c.id).put("title", c.title).put("created", c.created).put("updated", System.currentTimeMillis())
-            .put("lines", JSONArray().apply { c.lines.forEach { l -> put(JSONObject().put("u", l.fromUser).put("t", l.text).apply { l.image?.let { put("img", it) } }) } })
+            .put("lines", JSONArray().apply { c.lines.forEach { l -> put(JSONObject().put("u", l.fromUser).put("t", l.text).apply { l.image?.let { put("img", it) }; l.video?.let { put("vid", it) } }) } })
             .put("history", JSONArray().apply { c.history.forEach { put(msgJson(it)) } })
         val f = File(dir(ctx), "${c.id}.json")
         val tmp = File(dir(ctx), "${c.id}.tmp")
@@ -55,7 +55,7 @@ object Chats {
         val la = o.getJSONArray("lines")
         val ha = o.optJSONArray("history") ?: JSONArray()
         SavedChat(o.getString("id"), o.optString("title"), o.optLong("created"),
-            (0 until la.length()).map { la.getJSONObject(it) }.map { ChatLine(it.optBoolean("u"), it.optString("t"), it.optString("img").ifBlank { null }) },
+            (0 until la.length()).map { la.getJSONObject(it) }.map { ChatLine(it.optBoolean("u"), it.optString("t"), it.optString("img").ifBlank { null }, it.optString("vid").ifBlank { null }) },
             (0 until ha.length()).map { msgFrom(ha.getJSONObject(it)) })
     }.getOrNull()
 

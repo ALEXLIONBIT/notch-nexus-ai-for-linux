@@ -126,7 +126,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             req = json.loads(self._body() or b"{}")
             w, h = SIZES.get(req.get("size", "1024x1024"), (1024, 1024))
-            path = imagegen.generate(req.get("prompt", ""), w, h, cfg=Handler.cfg)
+            if str(req.get("size", "")) not in SIZES:              # telefono con la risoluzione scelta: es. 1536x1152
+                try:
+                    w, h = (max(256, min(2048, int(v) // 16 * 16)) for v in str(req.get("size")).lower().split("x"))
+                except ValueError:
+                    pass
+            path = imagegen.generate(req.get("prompt", ""), w, h, cfg=Handler.cfg, upscale=req.get("upscale"))
             if Handler.on_image:
                 Handler.on_image(req.get("prompt", ""), str(path))
             b64 = base64.b64encode(path.read_bytes()).decode()      # PNG, JPEG o WebP: le app li aprono tutti

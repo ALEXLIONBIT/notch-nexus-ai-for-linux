@@ -65,18 +65,26 @@ object Images {
         { t -> "${t.model.ifBlank { ImageApi.defaultModel(t.url) }} · ${t.who}" },
         { e -> e.message ?: "" })
 
-    private fun dims(shape: String) = when (shape) { "verticale" -> 768 to 1024; "orizzontale" -> 1024 to 768; else -> 1024 to 1024 }
+    /** Dimensioni dalla risoluzione scelta (lato lungo) e dalla forma. */
+    private fun dims(shape: String): Pair<Int, Int> {
+        val side = Prefs.imgRes.coerceIn(512, 2048)
+        val short = side * 3 / 4 / 16 * 16
+        return when (shape) { "verticale" -> short to side; "orizzontale" -> side to short; else -> side to side }
+    }
 
     /** Crea l'immagine e ritorna i byte (senza salvarla). */
     suspend fun bytes(prompt: String, shape: String): ByteArray = withContext(Dispatchers.IO) {
         val t = target()
         val (w, h) = dims(shape)
-        ImageApi.generate(http, t.url, t.key, t.model, prompt, w, h)
+        ImageApi.generate(http, t.url, t.key, t.model, prompt, w, h, Prefs.imgUpscale)
     }
+
+    /** L'ultima immagine creata (per "animala": diventa il primo fotogramma di un video). */
+    @Volatile var lastPath: String? = null
 
     /** Crea l'immagine, la salva nell'app e nella Galleria (Pictures/NEXUS) e ritorna il percorso. */
     suspend fun generate(ctx: Context, prompt: String, shape: String): String = withContext(Dispatchers.IO) {
-        save(ctx, bytes(prompt, shape))
+        save(ctx, bytes(prompt, shape)).also { lastPath = it }
     }
 
     fun save(ctx: Context, data: ByteArray): String {

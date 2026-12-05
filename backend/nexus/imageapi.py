@@ -77,8 +77,9 @@ def _has_path(url):
     return bool(re.search(r"https?://[^/]+/.+", url))
 
 
-def generate(url, key, model, prompt, w=1024, h=1024):
-    """Ritorna i byte dell'immagine (PNG, JPEG o WebP)."""
+def generate(url, key, model, prompt, w=1024, h=1024, upscale=None):
+    """Ritorna i byte dell'immagine (PNG, JPEG o WebP). upscale ("1080p", "1440p", "4k"): upscaler AI di un server NEXUS
+    (gli altri servizi non lo conoscono: se lo rifiutano si riprova senza)."""
     url = (url or "").strip().rstrip("/")
     if not url:
         raise RuntimeError("manca l'indirizzo del servizio immagini")
@@ -118,13 +119,15 @@ def generate(url, key, model, prompt, w=1024, h=1024):
     body = {"model": model, "prompt": prompt, "n": 1, "size": _size(model, w, h)}
     if not model.lower().startswith("gpt-image"):
         body["response_format"] = "b64_json"
+    if upscale and upscale != "none" and "api.openai.com" not in url:
+        body["upscale"] = upscale
     try:
         r = _post(path, body, auth)
-    except RuntimeError as e:                    # alcuni servizi non accettano size o response_format: riprovo senza
+    except RuntimeError as e:                    # alcuni servizi non accettano size, response_format o upscale: riprovo senza
         if "HTTP 400" not in str(e) and "HTTP 422" not in str(e):
             raise
-        body.pop("size", None)
-        body.pop("response_format", None)
+        for k in ("size", "response_format", "upscale"):
+            body.pop(k, None)
         r = _post(path, body, auth)
     d = (r.get("data") or [{}])[0]
     if d.get("b64_json"):

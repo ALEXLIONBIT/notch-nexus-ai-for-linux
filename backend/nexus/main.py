@@ -225,6 +225,8 @@ class Nexus:
             threading.Thread(target=self.models_command, args=(t, msg), daemon=True).start()
         elif t == "image_models":
             threading.Thread(target=self.image_models, args=(msg,), daemon=True).start()
+        elif t == "video_models":
+            threading.Thread(target=self.video_models, args=(msg,), daemon=True).start()
         elif t in ("provider_save", "provider_delete", "provider_models", "provider_test"):
             threading.Thread(target=self.provider_command, args=(t, msg), daemon=True).start()
 
@@ -278,7 +280,7 @@ class Nexus:
         for k, v in new.items():
             if k == "model":                       # vecchia UI: cambia il modello del provider attivo
                 self.cfg.active_provider()["model"] = v
-            elif k == "image_key":                  # la chiave arriva solo quando la si cambia
+            elif k in ("image_key", "video_key"):   # la chiave arriva solo quando la si cambia
                 if v:
                     self.cfg[k] = "" if v == "-" else v
             elif k in self.cfg.public() and k != "providers":
@@ -738,6 +740,17 @@ class Nexus:
             self.bus.emit("image_models", models=imageapi.list_models(url, key)[:200], default=imageapi.default_model(url), error="")
         except Exception as e:
             self.bus.emit("image_models", models=[], default=imageapi.default_model(url), error=str(e)[:200])
+
+    def video_models(self, msg):
+        """Modelli video di un servizio (Personalizza → Video → Trova modelli)."""
+        from . import videoapi
+        p = self.cfg.get_provider(msg.get("id")) if msg.get("id") else None
+        url = p.get("base_url", "") if p else msg.get("url", "")
+        key = p.get("api_key", "") if p else (msg.get("key") or self.cfg.get("video_key") or "")
+        try:
+            self.bus.emit("video_models", models=videoapi.list_models(url, key)[:100], default=videoapi.default_model(url), error="")
+        except Exception as e:
+            self.bus.emit("video_models", models=[], default=videoapi.default_model(url), error=str(e)[:200])
 
     def provider_command(self, t, msg):
         from .providers import make, PRESETS

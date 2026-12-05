@@ -61,6 +61,16 @@ class Tools(private val ctx: Context, private val onStep: (String) -> Unit, priv
         fn("set_mode", "Automode ('auto': niente conferme) o modalità manuale ('manuale').", JSONObject().put("mode", e("auto", "manuale")), listOf("mode")),
         fn("generate_image", "Crea un'immagine da una descrizione e la salva nella Galleria. Scrivi il prompt in inglese, dettagliato.",
             JSONObject().put("prompt", s("descrizione dettagliata in inglese")).put("shape", e("quadrata", "verticale", "orizzontale")), listOf("prompt")),
+        fn("generate_video", "Crea un video con audio da una descrizione (servizio di Configura → Video). Prompt IN INGLESE: soggetto, azione, " +
+            "ambiente, luce, movimento di camera e alla fine 'Sound: ...' con i suoni. Video lunghi fino a 60 s si fanno da soli unendo più parti: " +
+            "metti i secondi che chiede l'utente. Si crea in sottofondo: avvisa che ci vogliono alcuni minuti.",
+            JSONObject().put("prompt", s("descrizione in inglese con 'Sound: ...' alla fine")).put("seconds", n("durata in secondi, 1-60 (se non la dice: 5)"))
+                .put("shape", e("orizzontale", "verticale", "quadrata"))
+                .put("use_last_image", JSONObject().put("type", "boolean").put("description", "anima l'ultima immagine creata (diventa il primo fotogramma)"))
+                .put("parts", JSONObject().put("type", "array").put("items", JSONObject().put("type", "string"))
+                    .put("description", "per i video lunghi: cosa succede nelle parti dopo la prima (in inglese), in ordine"))
+                .put("title", s("testo da scrivere sul video all'inizio, solo se richiesto"))
+                .put("narration", s("testo letto da una voce narrante, solo se richiesto")), listOf("prompt")),
         fn("open_settings", "Apre una pagina delle impostazioni.",
             JSONObject().put("page", e("wifi", "bluetooth", "schermo", "suono", "batteria", "app", "posizione", "generale")), listOf("page")),
         fn("read_screen", "Legge i testi e i pulsanti sullo schermo con la loro posizione [x,y] (0-1000)."),
@@ -179,6 +189,17 @@ class Tools(private val ctx: Context, private val onStep: (String) -> Unit, priv
                 val path = Images.generate(ctx, a.optString("prompt"), a.optString("shape", "quadrata"))
                 onImage(path)
                 return ToolResult("Immagine creata e salvata nella Galleria (cartella NEXUS).")
+            }
+            "generate_video" -> {
+                onStep("Mando il video da fare")
+                val secs = a.optDouble("seconds", 5.0).let { if (it.isNaN()) 5.0 else it }.coerceIn(1.0, 60.0)
+                val img = if (a.optBoolean("use_last_image")) Images.lastPath ?: return ToolResult("Non ho ancora creato immagini da animare.") else null
+                val parts = a.optJSONArray("parts")?.let { p -> (0 until p.length()).map { p.optString(it) } } ?: emptyList()
+                Videos.start(ctx, a.optString("prompt"), secs, a.optString("shape", "orizzontale"), img, parts,
+                    a.optString("title"), a.optString("narration"))
+                val s = if (secs % 1.0 == 0.0) secs.toInt().toString() else secs.toString()
+                return ToolResult("Video da $s secondi avviato: ci vogliono circa ${Videos.minutes(secs)} minuti. Quando è pronto arriva " +
+                    "una notifica e compare in chat; intanto l'utente può chiedere altro.")
             }
             "do_not_disturb" -> {
                 val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager

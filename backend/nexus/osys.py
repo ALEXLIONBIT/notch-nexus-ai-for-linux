@@ -71,6 +71,12 @@ def pictures_dir():
     return _xdg_dir("PICTURES") or Path.home() / "Pictures"
 
 
+def videos_dir():
+    if IS_WIN:
+        return _win_known_folder(0x000E) or Path.home() / "Videos"      # CSIDL_MYVIDEO
+    return _xdg_dir("VIDEOS") or Path.home() / "Videos"
+
+
 def os_name():
     if IS_WIN:
         import platform

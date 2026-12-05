@@ -70,7 +70,8 @@ object ImageApi {
     }
 
     /** I byte dell'immagine (PNG, JPEG o WebP). */
-    fun generate(http: OkHttpClient, url0: String, key: String, model0: String, prompt: String, w: Int = 1024, h: Int = 1024): ByteArray {
+    fun generate(http: OkHttpClient, url0: String, key: String, model0: String, prompt: String, w: Int = 1024, h: Int = 1024,
+                 upscale: String? = null): ByteArray {
         val url = url0.trim().trimEnd('/')
         if (url.isBlank()) error("manca l'indirizzo del servizio immagini")
         unsupported(url)?.let { error(it) }
@@ -112,9 +113,11 @@ object ImageApi {
         val path = url + if (hasPath(url)) "/images/generations" else "/v1/images/generations"
         val body = JSONObject().put("model", model).put("prompt", prompt).put("n", 1).put("size", size(model, w, h))
         if (!model.lowercase().startsWith("gpt-image")) body.put("response_format", "b64_json")
+        // upscaler AI: lo fa un server NEXUS (il PC con la API key); gli altri non lo conoscono
+        if (!upscale.isNullOrBlank() && upscale != "none" && "api.openai.com" !in url) body.put("upscale", upscale)
         val r = try { post(http, path, body, auth) } catch (e: HttpError) {
             if (e.code != 400 && e.code != 422) throw e
-            body.remove("size"); body.remove("response_format")      // alcuni servizi non li accettano: riprovo senza
+            body.remove("size"); body.remove("response_format"); body.remove("upscale")   // alcuni servizi non li accettano: riprovo senza
             post(http, path, body, auth)
         }
         val d = r.optJSONArray("data")?.optJSONObject(0) ?: JSONObject()

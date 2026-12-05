@@ -729,6 +729,93 @@ fun ImagesSection() {
         if (found.isNotEmpty()) Chips(found.take(24), current = Prefs.imgModel) { Prefs.imgModel = it; save() }
     }
     if (msg.isNotBlank()) Text(msg, color = if (msg.startsWith(tr("Errore"))) Color(0xFFFF5A6E) else th.inkSoft, fontSize = 12.sp)
+    Text(tr("Risoluzione"), color = th.ink, fontWeight = FontWeight.SemiBold)
+    Chips(listOf("1024", "1536", "2048"), listOf("1024", "1536", "2048"), Prefs.imgRes.toString()) { Prefs.imgRes = it.toInt(); save() }
+    Text(tr("Lato lungo in pixel. Più grande = più dettagli ma più lenta (alcuni servizi accettano solo le misure loro)."),
+        color = th.inkSoft, fontSize = 12.sp)
+    Text(tr("Upscaler"), color = th.ink, fontWeight = FontWeight.SemiBold)
+    Chips(listOf("none", "1080p", "1440p", "4k"), listOf(tr("No"), "1080p", "1440p", "4K"), Prefs.imgUpscale) { Prefs.imgUpscale = it; save() }
+    Text(tr("Ingrandisce l'immagine con un'AI (Real-ESRGAN) dopo averla creata: lo fa il server NEXUS sul PC; gli altri servizi la mandano normale."),
+        color = th.inkSoft, fontSize = 12.sp)
+}
+
+/**
+ * Video: chi li crea (di solito il PC con LTX dietro la API key) e come vengono: risoluzione, upscaler, montaggio, formato.
+ * I video lunghi (fino a 60 s) il server li fa da solo a pezzi, ripartendo ogni volta dall'ultimo fotogramma.
+ */
+@Composable
+fun VideosSection() {
+    val th = Look.theme
+    val scope = rememberCoroutineScope()
+    val VA = dev.nexus.llama.VideoApi
+    val V = dev.nexus.assistant.core.Videos
+    var open by remember { mutableStateOf(false) }
+    var found by remember { mutableStateOf(listOf<String>()) }
+    var msg by remember { mutableStateOf("") }
+    fun save() = Prefs.save()
+    Text(tr("Video"), color = th.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(if (Prefs.vidMode == "brain") tr("Da un cervello") else tr("Altro provider"), color = th.ink, fontWeight = FontWeight.SemiBold)
+            Text(V.describe(), color = th.inkSoft, fontSize = 12.sp, maxLines = 2)
+        }
+        SoftButton(if (open) tr("Chiudi") else tr("Cambia")) { open = !open }
+    }
+    V.running.values.forEach { Text("🎬 " + it, color = Look.led, fontSize = 12.sp) }
+    if (!open) return
+    Chips(listOf("custom", "brain"), listOf(tr("Altro provider"), tr("Da un cervello")), Prefs.vidMode) {
+        Prefs.vidMode = it; found = emptyList(); msg = ""; save()
+    }
+    if (Prefs.vidMode == "brain") {
+        val list = Prefs.providers.filter { it.kind != "device" && !dev.nexus.assistant.core.LocalOllama.isLocal(it) }
+        if (list.isEmpty()) Text(tr("Nessun cervello adatto: aggiungine uno in Cervello oppure scegli “Altro provider”."), color = th.inkSoft, fontSize = 12.sp)
+        else Chips(list.map { it.id }, list.map { it.name }, Prefs.vidBrain) { Prefs.vidBrain = it; Prefs.vidModel = ""; found = emptyList(); save() }
+    } else {
+        Chips(VA.SERVICES.map { it.key }, VA.SERVICES.map { tr(it.label) }, Prefs.vidService) { k ->
+            val sv = VA.SERVICES.first { it.key == k }
+            Prefs.vidService = k; Prefs.vidUrl = sv.url; Prefs.vidModel = sv.model
+            Prefs.vidKeyBrain = dev.nexus.assistant.core.Images.brainFor(sv.url)?.id ?: ""
+            if (k == "nexus") V.nexusBrain()?.let { b -> Prefs.vidUrl = V.nexusUrl(); Prefs.vidKeyBrain = b.id }   // il PC della API key
+            found = emptyList(); save()
+        }
+        NexusField(Prefs.vidUrl, tr("Indirizzo (es. http://100.x.y.z:11436/v1)")) { Prefs.vidUrl = it.trim(); save() }
+        val keyBrains = dev.nexus.assistant.core.Images.keyBrains()
+        if (keyBrains.isNotEmpty()) {
+            Text(tr("Chiave API"), color = th.ink, fontWeight = FontWeight.SemiBold)
+            val cur = Prefs.vidKeyBrain.takeIf { id -> keyBrains.any { it.id == id } } ?: ""
+            Chips(listOf("") + keyBrains.map { it.id }, listOf(tr("La scrivo io")) + keyBrains.map { tr("Chiave di {}", it.name) }, cur) {
+                Prefs.vidKeyBrain = it; found = emptyList(); save()
+            }
+        }
+        if (keyBrains.none { it.id == Prefs.vidKeyBrain })
+            NexusField(Prefs.vidKey, tr("Chiave API (se il servizio la chiede)"), password = true) { Prefs.vidKey = it.trim(); save() }
+        else Text(tr("Uso la chiave già messa nel cervello: se la cambi lì, cambia anche qui."), color = th.inkSoft, fontSize = 12.sp)
+    }
+    NexusField(Prefs.vidModel, tr("Modello (vuoto = quello consigliato)")) { Prefs.vidModel = it.trim(); save() }
+    SoftButton(tr("Trova modelli"), Modifier.fillMaxWidth()) {
+        val (url, key) = if (Prefs.vidMode == "brain") Prefs.providers.firstOrNull { it.id == Prefs.vidBrain }.let { (it?.baseUrl ?: "") to (it?.apiKey ?: "") }
+            else Prefs.vidUrl to V.customKey()
+        msg = tr("Cerco…")
+        scope.launch {
+            runCatching { V.models(url, key) }
+                .onSuccess { found = it; msg = if (it.isEmpty()) tr("Nessun modello video trovato: scrivi il nome a mano") else "" }
+                .onFailure { found = emptyList(); msg = tr("Errore: {}", it.message) }
+        }
+    }
+    if (found.isNotEmpty()) Chips(found.take(24), current = Prefs.vidModel) { Prefs.vidModel = it; save() }
+    if (msg.isNotBlank()) Text(msg, color = if (msg.startsWith(tr("Errore"))) Color(0xFFFF5A6E) else th.inkSoft, fontSize = 12.sp)
+    Text(tr("Risoluzione"), color = th.ink, fontWeight = FontWeight.SemiBold)
+    Chips(listOf("576", "448"), listOf(tr("1024×576 (bella)"), tr("768×448 (veloce)")), Prefs.vidRes) { Prefs.vidRes = it; save() }
+    Text(tr("Upscaler"), color = th.ink, fontWeight = FontWeight.SemiBold)
+    Chips(listOf("none", "1080p", "1440p"), listOf(tr("No"), "1080p", "1440p"), Prefs.vidUpscale) { Prefs.vidUpscale = it; save() }
+    if (Prefs.vidUpscale != "none")
+        Chips(listOf("realesrgan", "seedvr2"), listOf(tr("Real-ESRGAN (veloce)"), tr("SeedVR2 (migliore, lento)")), Prefs.vidUpscaler) { Prefs.vidUpscaler = it; save() }
+    Text(tr("Montaggio"), color = th.ink, fontWeight = FontWeight.SemiBold)
+    Chips(listOf("cut", "fade"), listOf(tr("Stacco netto"), tr("Dissolvenza tra le parti")), Prefs.vidTransition) { Prefs.vidTransition = it; save() }
+    Chips(listOf("off", "on"), listOf(tr("Senza fade"), tr("Fade inizio e fine")), if (Prefs.vidFade) "on" else "off") { Prefs.vidFade = it == "on"; save() }
+    Chips(listOf("mp4", "whatsapp"), listOf("MP4", tr("Pronto per WhatsApp")), Prefs.vidFormat) { Prefs.vidFormat = it; save() }
+    Text(tr("Chiedi per esempio “fammi un video di 40 secondi di…”: il server NEXUS lo fa a pezzi da 5 s ripartendo dall'ultimo fotogramma, con audio. " +
+        "Ci vogliono minuti: arriva una notifica quando è pronto. OpenAI (Sora) fa solo 4, 8 o 12 secondi."), color = th.inkSoft, fontSize = 12.sp)
 }
 
 private fun ctxApp(): android.content.Context = dev.nexus.assistant.core.Llm.appContext

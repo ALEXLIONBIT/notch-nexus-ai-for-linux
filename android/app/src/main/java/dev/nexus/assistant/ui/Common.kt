@@ -132,6 +132,27 @@ fun GeneratedImage(path: String, modifier: Modifier = Modifier) {
 }
 
 
+/** Video creato da NEXUS: anteprima (un fotogramma) con ▶, tocca per guardarlo. */
+@Composable
+fun GeneratedVideo(path: String, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val bmp = remember(path) {
+        runCatching {
+            val r = android.media.MediaMetadataRetriever()
+            try { r.setDataSource(path); r.getFrameAtTime(1_000_000)?.asImageBitmap() } finally { r.release() }
+        }.getOrNull()
+    }
+    if (!File(path).isFile) return
+    androidx.compose.foundation.layout.Box(modifier.clip(RoundedCornerShape(18.dp)).background(Color(0xFF11161C))
+        .clickable { runCatching { dev.nexus.assistant.core.Videos.open(ctx, path) } }, contentAlignment = Alignment.Center) {
+        if (bmp != null) Image(bmp, tr("Video creato"), Modifier.fillMaxWidth(), contentScale = ContentScale.Fit)
+        else androidx.compose.foundation.layout.Spacer(Modifier.fillMaxWidth().size(160.dp))
+        Text("▶", color = Color.White, fontSize = 30.sp, modifier = Modifier.clip(CircleShape).background(Color(0x99000000))
+            .padding(horizontal = 18.dp, vertical = 8.dp))
+    }
+}
+
+
 /** Conferma (modalità manuale): Sì / No. */
 @Composable
 fun ConfirmBar(modifier: Modifier = Modifier) {

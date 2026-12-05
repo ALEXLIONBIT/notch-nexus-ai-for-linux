@@ -72,6 +72,24 @@ object Prefs {
     var imgKey by mutableStateOf("")
     var imgKeyBrain by mutableStateOf("")       // "Altro provider": id del cervello di cui riusare la chiave ("" = scritta a mano)
     var imgModel by mutableStateOf("")          // vuoto = quello consigliato
+    var imgRes by mutableStateOf(1024)          // lato lungo dell'immagine: 1024 | 1536 | 2048
+    var imgUpscale by mutableStateOf("none")    // none | 1080p | 1440p | 4k (upscaler AI di un server NEXUS)
+
+    // video (Configura → Video): stesso schema delle immagini
+    var vidMode by mutableStateOf("custom")     // custom (servizio, indirizzo, chiave) | brain (un cervello)
+    var vidBrain by mutableStateOf("")
+    var vidService by mutableStateOf("nexus")   // vedi VideoApi.SERVICES
+    var vidUrl by mutableStateOf("")
+    var vidKey by mutableStateOf("")
+    var vidKeyBrain by mutableStateOf("")       // id del cervello di cui riusare la chiave ("" = scritta a mano)
+    var vidModel by mutableStateOf("")
+    var vidRes by mutableStateOf("576")         // 576 = 1024x576 | 448 = 768x448 (veloce)
+    var vidUpscale by mutableStateOf("none")    // none | 1080p | 1440p
+    var vidUpscaler by mutableStateOf("realesrgan")  // realesrgan | seedvr2
+    var vidTransition by mutableStateOf("cut")  // cut | fade
+    var vidFade by mutableStateOf(false)
+    var vidFormat by mutableStateOf("mp4")      // mp4 | whatsapp
+    var vidPending = "[]"                       // video in preparazione sul server (JSON), ripresi anche dopo un riavvio
 
     // aspetto (stessi nomi del PC)
     var theme by mutableStateOf("grafite")
@@ -119,6 +137,14 @@ object Prefs {
         imgKey = sp.getString("imgKey", "") ?: ""
         imgKeyBrain = sp.getString("imgKeyBrain", "") ?: ""
         imgModel = sp.getString("imgModel", "") ?: ""
+        imgRes = sp.getInt("imgRes", 1024); imgUpscale = sp.getString("imgUpscale", "none") ?: "none"
+        vidMode = sp.getString("vidMode", "custom") ?: "custom"; vidBrain = sp.getString("vidBrain", "") ?: ""
+        vidService = sp.getString("vidService", "nexus") ?: "nexus"; vidUrl = sp.getString("vidUrl", "") ?: ""
+        vidKey = sp.getString("vidKey", "") ?: ""; vidKeyBrain = sp.getString("vidKeyBrain", "") ?: ""
+        vidModel = sp.getString("vidModel", "") ?: ""; vidRes = sp.getString("vidRes", "576") ?: "576"
+        vidUpscale = sp.getString("vidUpscale", "none") ?: "none"; vidUpscaler = sp.getString("vidUpscaler", "realesrgan") ?: "realesrgan"
+        vidTransition = sp.getString("vidTransition", "cut") ?: "cut"; vidFade = sp.getBoolean("vidFade", false)
+        vidFormat = sp.getString("vidFormat", "mp4") ?: "mp4"; vidPending = sp.getString("vidPending", "[]") ?: "[]"
         theme = sp.getString("theme", theme)!!
         led = sp.getInt("led", led); accent = sp.getInt("accent", 0)
         shellCustom = sp.getInt("shellCustom", 0); bgCustom = sp.getInt("bgCustom", 0)
@@ -140,6 +166,11 @@ object Prefs {
             .putString("providers", a.toString()).putString("activeProvider", activeProvider)
             .putString("userName", userName).putString("agentName", agentName).putString("personality", personality).putBoolean("wakeAlways", wakeAlways).putString("imageUrl", imageUrl)
             .putString("imgMode", imgMode).putString("imgBrain", imgBrain).putString("imgService", imgService).putString("imgKey", imgKey).putString("imgKeyBrain", imgKeyBrain).putString("imgModel", imgModel).putString("theme", theme)
+            .putInt("imgRes", imgRes).putString("imgUpscale", imgUpscale)
+            .putString("vidMode", vidMode).putString("vidBrain", vidBrain).putString("vidService", vidService).putString("vidUrl", vidUrl)
+            .putString("vidKey", vidKey).putString("vidKeyBrain", vidKeyBrain).putString("vidModel", vidModel).putString("vidRes", vidRes)
+            .putString("vidUpscale", vidUpscale).putString("vidUpscaler", vidUpscaler).putString("vidTransition", vidTransition)
+            .putBoolean("vidFade", vidFade).putString("vidFormat", vidFormat).putString("vidPending", vidPending)
             .putInt("led", led).putInt("accent", accent).putInt("shellCustom", shellCustom).putInt("bgCustom", bgCustom)
             .putString("eyeStyle", eyeStyle).putString("mouthStyle", mouthStyle).putString("dotShape", dotShape)
             .putString("helmetShape", helmetShape).putString("antenna", antenna).putBoolean("ears", ears)

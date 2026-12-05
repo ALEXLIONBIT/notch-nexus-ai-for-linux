@@ -796,6 +796,159 @@ Rectangle {
                 color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 12 }
             }
 
+            Heading { text: tr.t("Risoluzione") }
+            Chips {
+                options: ["1024", "1536", "2048"]
+                labels: [tr.t("Normale (1024)"), tr.t("Alta (1536)"), tr.t("Massima (2048)")]
+                current: String(panel.cfg.image_res || 1024)
+                onPicked: v => panel.sendCfg("image_res", parseInt(v))
+            }
+            Text {
+                visible: (panel.cfg.image_mode || "local") === "local"
+                Layout.preferredWidth: col.width; wrapMode: Text.Wrap
+                text: tr.t("Su questo PC Z-Image arriva al massimo a 1280 pixel.")
+                color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 11 }
+            }
+            Heading { visible: (panel.cfg.image_mode || "local") !== "local"; text: tr.t("Upscaler") }
+            Chips {
+                visible: (panel.cfg.image_mode || "local") !== "local"
+                options: ["none", "1080p", "1440p", "4k"]
+                labels: [tr.t("Nessuno"), tr.t("Full HD (1080p)"), tr.t("2K (1440p)"), "4K"]
+                current: panel.cfg.image_upscale || "none"
+                onPicked: v => panel.sendCfg("image_upscale", v)
+            }
+            Text {
+                visible: (panel.cfg.image_mode || "local") !== "local"
+                Layout.preferredWidth: col.width; wrapMode: Text.Wrap
+                text: tr.t("L'upscaler AI lo fa un server NEXUS (es. il tuo PC con la API key): gli altri servizi lo ignorano.")
+                color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 11 }
+            }
+
+            // ---------- video ----------
+            Section { text: tr.t("Video") }
+            Text {
+                Layout.preferredWidth: col.width; wrapMode: Text.Wrap
+                text: tr.t("Chi crea i video quando chiedi “fammi un video di…”. I video lunghi (anche 40-60 secondi) si fanno da soli unendo più parti: ognuna parte dall'ultimo fotogramma della precedente.")
+                color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 12 }
+            }
+            Chips {
+                options: ["custom", "brain"]
+                labels: [tr.t("Altro provider"), tr.t("Da un cervello")]
+                current: panel.cfg.video_mode || "custom"
+                onPicked: v => { panel.s.videoModels = []; panel.s.videoModelsMsg = ""; panel.sendCfg("video_mode", v) }
+            }
+            Chips {
+                visible: panel.cfg.video_mode === "brain"
+                options: (panel.cfg.providers || []).map(p => p.id)
+                labels: (panel.cfg.providers || []).map(p => p.name)
+                current: panel.cfg.video_provider || ""
+                onPicked: v => { panel.s.videoModels = []; panel.s.send("config", { config: { video_provider: v, video_model: "" } }) }
+            }
+            Chips {
+                visible: (panel.cfg.video_mode || "custom") === "custom"
+                readonly property var svc: ({
+                    nexus: ["", "ltx-2.5-uncensored"],
+                    openai: ["https://api.openai.com/v1", "sora-2"],
+                    custom: ["", ""] })
+                options: ["nexus", "openai", "custom"]
+                labels: [tr.t("Server NEXUS (LTX)"), tr.t("OpenAI (Sora)"), tr.t("Altro server")]
+                current: panel.cfg.video_service || "nexus"
+                onPicked: v => { panel.s.videoModels = []
+                    panel.s.send("config", { config: { video_service: v, video_url: svc[v][0], video_model: svc[v][1] } }) }
+            }
+            TextField {
+                visible: (panel.cfg.video_mode || "custom") === "custom"
+                Layout.preferredWidth: col.width; text: panel.cfg.video_url || ""
+                placeholderText: tr.t("Indirizzo (es. http://100.x.y.z:11436/v1)")
+                color: panel.s.ink; placeholderTextColor: panel.s.inkSoft
+                font { family: panel.s.sansFamily; pixelSize: 13 }
+                leftPadding: 14
+                background: Rectangle { implicitHeight: 38; radius: 19; color: panel.chip }
+                onEditingFinished: if (text !== (panel.cfg.video_url || "")) panel.sendCfg("video_url", text.trim())
+            }
+            TextField {
+                visible: (panel.cfg.video_mode || "custom") === "custom"
+                Layout.preferredWidth: col.width; echoMode: TextInput.Password
+                placeholderText: panel.cfg.video_key_hint ? tr.t("Chiave API salvata ({}): scrivi per cambiarla").replace("{}", panel.cfg.video_key_hint)
+                                                         : tr.t("Chiave API (se il servizio la chiede)")
+                color: panel.s.ink; placeholderTextColor: panel.s.inkSoft
+                font { family: panel.s.sansFamily; pixelSize: 13 }
+                leftPadding: 14
+                background: Rectangle { implicitHeight: 38; radius: 19; color: panel.chip }
+                onEditingFinished: if (text.trim()) { panel.sendCfg("video_key", text.trim()); text = "" }
+            }
+            RowLayout {
+                Layout.preferredWidth: col.width; spacing: 8
+                TextField {
+                    Layout.fillWidth: true; text: panel.cfg.video_model || ""
+                    placeholderText: tr.t("Modello (vuoto = quello consigliato)")
+                    color: panel.s.ink; placeholderTextColor: panel.s.inkSoft
+                    font { family: panel.s.sansFamily; pixelSize: 13 }
+                    leftPadding: 14
+                    background: Rectangle { implicitHeight: 38; radius: 19; color: panel.chip }
+                    onEditingFinished: if (text !== (panel.cfg.video_model || "")) panel.sendCfg("video_model", text.trim())
+                }
+                IconButton { text: tr.t("Trova modelli"); size: 36; tint: panel.s.ink; fill: panel.chip
+                    onClicked: { panel.s.videoModelsMsg = tr.t("Cerco…")
+                        panel.s.send("video_models", panel.cfg.video_mode === "brain" ? { id: panel.cfg.video_provider } : { url: panel.cfg.video_url }) } }
+            }
+            Chips {
+                visible: panel.s.videoModels.length > 0
+                options: panel.s.videoModels.slice(0, 24)
+                current: panel.cfg.video_model || ""
+                onPicked: v => panel.sendCfg("video_model", v)
+            }
+            Text {
+                visible: panel.s.videoModelsMsg !== ""
+                Layout.preferredWidth: col.width; wrapMode: Text.Wrap; text: panel.s.videoModelsMsg
+                color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 12 }
+            }
+            Heading { text: tr.t("Risoluzione") }
+            Chips {
+                options: ["576", "448"]
+                labels: [tr.t("Normale (1024×576)"), tr.t("Veloce (768×448)")]
+                current: String(panel.cfg.video_res || "576")
+                onPicked: v => panel.sendCfg("video_res", v)
+            }
+            Heading { text: tr.t("Upscaler") }
+            Chips {
+                options: ["none", "1080p", "1440p"]
+                labels: [tr.t("Nessuno"), tr.t("Full HD (1080p)"), tr.t("2K (1440p)")]
+                current: panel.cfg.video_upscale || "none"
+                onPicked: v => panel.sendCfg("video_upscale", v)
+            }
+            Chips {
+                visible: (panel.cfg.video_upscale || "none") !== "none"
+                options: ["realesrgan", "seedvr2"]
+                labels: [tr.t("Veloce (Real-ESRGAN)"), tr.t("Più dettagli (SeedVR2, molto più lento)")]
+                current: panel.cfg.video_upscaler || "realesrgan"
+                onPicked: v => panel.sendCfg("video_upscaler", v)
+            }
+            Heading { text: tr.t("Montaggio") }
+            Chips {
+                options: ["cut", "fade"]
+                labels: [tr.t("Parti attaccate"), tr.t("Dissolvenza fra le parti")]
+                current: panel.cfg.video_transition || "cut"
+                onPicked: v => panel.sendCfg("video_transition", v)
+            }
+            Chips {
+                options: ["off", "on"]
+                labels: [tr.t("Senza sfumature"), tr.t("Sfuma dal nero all'inizio e alla fine")]
+                current: panel.cfg.video_fade ? "on" : "off"
+                onPicked: v => panel.sendCfg("video_fade", v === "on")
+            }
+            Chips {
+                options: ["mp4", "whatsapp"]
+                labels: [tr.t("Qualità piena"), tr.t("Leggero per WhatsApp (720p)")]
+                current: panel.cfg.video_format || "mp4"
+                onPicked: v => panel.sendCfg("video_format", v)
+            }
+            Text {
+                Layout.preferredWidth: col.width; wrapMode: Text.Wrap
+                text: tr.t("Durata, titolo, voce narrante e foto da animare chiedili a parole: «fammi un video di 40 secondi di una volpe nella neve, con il titolo Inverno».")
+                color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 11 }
+            }
+
             Section { text: tr.t("Trascrizione") }
             Chips {
                 options: ["large", "turbo", "small", "remote"]

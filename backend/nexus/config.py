@@ -52,6 +52,21 @@ DEFAULTS = {
     "image_url": "",
     "image_key": "",
     "image_model": "",
+    "image_res": 1024,                   # lato lungo dell'immagine: 1024 | 1536 | 2048
+    "image_upscale": "none",             # none | 1080p | 1440p | 4k: upscaler AI (lo fa un server NEXUS, es. il PC con la API key)
+    # video: "brain" = un provider di Cervello, "custom" = indirizzo/chiave/modello (es. il PC con LTX dietro la API key)
+    "video_mode": "custom",
+    "video_provider": "",
+    "video_service": "nexus",
+    "video_url": "",
+    "video_key": "",
+    "video_model": "",
+    "video_res": "576",                  # 576 = 1024x576 (normale) | 448 = 768x448 (veloce)
+    "video_upscale": "none",             # none | 1080p | 1440p
+    "video_upscaler": "realesrgan",      # realesrgan (veloce) | seedvr2 (più bello, molto più lento)
+    "video_transition": "cut",           # cut = parti attaccate | fade = dissolvenza fra le parti
+    "video_fade": False,                 # dissolvenza dal nero all'inizio e verso il nero alla fine
+    "video_format": "mp4",               # mp4 | whatsapp (720p leggero)
     # agenti di programmazione (agents.py): Claude Code, Codex, Gemini, opencode comandati da NEXUS
     "agents_policy": "edits",            # ask = chiede tutto | edits = modifiche nel progetto da sole | all = tutto tranne i pericolosi
     "agents_voice": True,                # NEXUS legge a voce permessi, domande e risultati degli agenti
@@ -122,11 +137,15 @@ class Config(dict):
     def public(self):
         keys = ["model", "wake_word", "agent_name", "personality", "browser_mcp", "wake_model", "wake_sensitivity", "wake_threshold", "wake_enabled", "voice", "voice_speed",
                 "robot_strength", "language", "screen_scale", "browser", "auto_mode", "provider", "stt_mode", "stt_provider",
-                "stt_remote_model", "stt_model", "image_mode", "image_provider", "image_service", "image_url", "image_model", "agents_policy", "agents_voice", "agents_remote"] + (["setup_done"] if IS_WIN or getattr(sys, "frozen", False) else [])
+                "stt_remote_model", "stt_model", "image_mode", "image_provider", "image_service", "image_url", "image_model", "image_res", "image_upscale",
+                "video_mode", "video_provider", "video_service", "video_url", "video_model", "video_res", "video_upscale",
+                "video_upscaler", "video_transition", "video_fade", "video_format", "agents_policy", "agents_voice", "agents_remote"] + (["setup_done"] if IS_WIN or getattr(sys, "frozen", False) else [])
         from .providers import public as pub
         out = {k: self[k] for k in keys}
         out["providers"] = [pub(p) for p in self["providers"]]
         out["model"] = self.active_provider().get("model", "")
         k = self.get("image_key") or ""
         out["image_key_hint"] = ("…" + k[-4:]) if k else ""        # la chiave non esce mai intera
+        k = self.get("video_key") or ""
+        out["video_key_hint"] = ("…" + k[-4:]) if k else ""
         return out

@@ -363,6 +363,48 @@ def main():
             srv.shutdown()
         return "OpenAI, chiave, modello e scelta del provider ok"
 
+    @check("video_api")
+    def _():
+        # video da un servizio: finto server con l'API "videos" (crea → stato → scarica), poi le scelte di Personalizza
+        import http.server, threading, tempfile
+        from nexus import videoapi
+        seen = {}
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+            def _json(self, obj):
+                body = json.dumps(obj).encode()
+                self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                seen["auth"], seen["body"] = self.headers.get("Authorization"), body
+                self._json({"id": "video_1", "object": "video", "status": "queued", "progress": 0})
+            def do_GET(self):
+                if self.path.endswith("/content"):
+                    self.send_response(200); self.send_header("Content-Length", "4"); self.end_headers(); self.wfile.write(b"mp4!")
+                elif self.path.endswith("/models"):
+                    self._json({"data": [{"id": "ltx-2.5-uncensored"}, {"id": "gemma2:2b"}]})
+                else:
+                    seen["polls"] = seen.get("polls", 0) + 1
+                    self._json({"id": "video_1", "status": "completed" if seen["polls"] > 1 else "in_progress", "progress": 50})
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            url = f"http://127.0.0.1:{srv.server_port}/v1"
+            job = videoapi.create(url, "k", "", "a fox. Sound: wind", 40, 1024, 576, b"\x89PNG", upscale="1080p", fade=True)
+            assert job["id"] == "video_1" and seen["auth"] == "Bearer k", seen
+            b = seen["body"]
+            assert b'name="seconds"\r\n\r\n40\r\n' in b and b'name="upscale"\r\n\r\n1080p' in b and b'input_reference' in b, b[:300]
+            assert videoapi.wait(url, "k", "video_1", poll=0.01)["status"] == "completed"
+            dest = Path(tempfile.mkdtemp()) / "v.mp4"
+            assert videoapi.download(url, "k", "video_1", dest).read_bytes() == b"mp4!"
+            assert videoapi.list_models(url, "k") == ["ltx-2.5-uncensored"]
+            fake = {"video_mode": "custom", "video_url": url, "video_res": "576"}
+            assert videoapi.remote(fake)[0] == url and videoapi.size(fake, "verticale") == (576, 1024)
+        finally:
+            srv.shutdown()
+        return "crea, stato, scarica, modelli e scelte ok"
+
     @check("deps_check")
     def _():
         from nexus import deps

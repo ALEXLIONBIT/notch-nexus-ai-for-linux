@@ -28,7 +28,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-data class ChatLine(val fromUser: Boolean, val text: String, val image: String? = null)
+data class ChatLine(val fromUser: Boolean, val text: String, val image: String? = null, val video: String? = null)
 
 /** Stato condiviso + cervello + voce. Vive per tutta l'app (anche se la finestra assistente si chiude). */
 object Core {
@@ -88,6 +88,13 @@ object Core {
     private fun persist() {
         val c = SavedChat(chatId, chatTitle, chatCreated, chat.toList(), history.toList())
         scope.launch(Dispatchers.IO) { runCatching { Chats.save(app, c) } }
+    }
+
+    /** Un video finito in sottofondo (o fallito): compare nella chat attuale, anche se nel frattempo si è parlato d'altro. */
+    fun addVideo(path: String?, text: String) {
+        if (chatId.isEmpty()) { chatId = Chats.newId(); chatCreated = System.currentTimeMillis() }
+        chat.add(ChatLine(false, text, video = path))
+        persist()
     }
 
     /** Riapre una chat salvata: si vede la conversazione e il cervello ricorda il discorso. */
@@ -349,6 +356,7 @@ Usa i tool per agire DAVVERO sul telefono invece di spiegare come fare. Non risp
 - Terminale: run_shell esegue comandi della shell Android (getprop, ls, ping, date, settings get…).
 - Modalità: set_mode('auto') per non chiedere conferme, set_mode('manuale') per chiederle.
 - Immagini: generate_image con un prompt dettagliato IN INGLESE (soggetto, stile, luce, inquadratura).
+- Video: generate_video con un prompt IN INGLESE che finisce con "Sound: ..." e i secondi chiesti (anche 40-60 s): si crea in sottofondo.
 - Messaggi e chiamate: send_sms, whatsapp, dial (prepari tu, l'utente preme invia/chiama).
 - Dentro le app: read_screen per sapere cosa c'è, poi tap_text o tap, type_text, scroll, system_button. Controlla con read_screen dopo.
 NON chiudere con domande di cortesia. Fai una domanda solo se ti manca un'informazione indispensabile.
