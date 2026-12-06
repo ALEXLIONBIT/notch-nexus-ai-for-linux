@@ -126,6 +126,60 @@ def dims(cfg, shape):
     return {"verticale": (short, side), "orizzontale": (side, short)}.get(shape, (side, side))
 
 
+def edit(path, prompt, strength=0.6, cfg=None, steps=8):
+    """Modifica una foto con l'AI e ritorna il percorso della nuova. Con un servizio (Personalizza → Immagini) la foto va a
+    lui (Gemini, OpenAI, un server NEXUS…); su questo PC Z-Image parte dalla foto (img2img: strength = quanto cambiare)."""
+    src = Path(path)
+    r = remote(cfg)
+    if r:
+        from . import imageapi
+        data = src.read_bytes()
+        if src.suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp") or len(data) > 8 << 20:
+            data = _jpeg(src, 2048)
+        return imageapi.save(imageapi.edit(r[0], r[1], r[2], prompt, data, strength), output_dir())
+    if not available():
+        raise RuntimeError("modello di immagini non installato" + ("" if IS_WIN else ": lancia scripts/install.sh"))
+    from PIL import Image
+    from .config import CACHE
+    img = Image.open(src).convert("RGB")
+    k = min(1.0, 1024 / max(img.size))
+    w, h = (max(256, int(v * k) // 16 * 16) for v in img.size)
+    CACHE.mkdir(parents=True, exist_ok=True)
+    init = CACHE / f"modifica-{time.strftime('%H%M%S')}.png"
+    img.resize((w, h), Image.LANCZOS).save(init)
+    out = output_dir() / f"nexus-{time.strftime('%Y%m%d-%H%M%S')}.png"
+    try:
+        s = max(0.1, min(1.0, float(strength or 0.6)))
+    except (TypeError, ValueError):
+        s = 0.6
+    cmd = [str(_bin()),
+           "--diffusion-model", str(IMG_DIR / "z_image_turbo-Q4_0.gguf"),
+           "--llm", str(IMG_DIR / "qwen3-4b-Q4_K_M.gguf"),
+           "--vae", str(IMG_DIR / "ae.safetensors"),
+           "-p", prompt, "-W", str(w), "-H", str(h), "-i", str(init), "--strength", f"{s:.2f}",
+           "--steps", str(steps), "--cfg-scale", "1.0", "--seed", str(random.randint(0, 2**31 - 1)),
+           "--offload-to-cpu", "--backend", "te=cpu", "-o", str(out)]
+    try:
+        with ExclusiveGPU():
+            res = run(cmd, capture_output=True, text=True, timeout=900, cwd=str(IMG_DIR))
+    finally:
+        init.unlink(missing_ok=True)
+    if res.returncode != 0 or not out.exists():
+        raise RuntimeError(f"modifica non riuscita: {(res.stderr or res.stdout)[-400:]}")
+    return out
+
+
+def _jpeg(src, side):
+    """La foto come JPEG (HEIC, BMP, foto enormi…), lato lungo massimo `side`."""
+    import io
+    from PIL import Image
+    img = Image.open(src).convert("RGB")
+    img.thumbnail((side, side))
+    b = io.BytesIO()
+    img.save(b, "JPEG", quality=92)
+    return b.getvalue()
+
+
 def generate(prompt, width=1024, height=1024, steps=8, seed=None, cfg=None, upscale=None):
     """Genera un'immagine e ritorna il percorso del file. Con cfg segue la scelta di Personalizza → Immagini."""
     r = remote(cfg)

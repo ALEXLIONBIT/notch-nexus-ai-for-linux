@@ -126,6 +126,68 @@ object ImageApi {
         error("il servizio non ha mandato un'immagine: ${r.toString().take(200)}")
     }
 
+    /** Modifica una foto (byte) con un prompt e ritorna i byte della nuova (stesse regole del PC, imageapi.edit):
+     *  Gemini e OpenRouter ricevono la foto nella domanda, gli altri /v1/images/edits (OpenAI, xAI, il PC con Z-Image…). */
+    fun edit(http: OkHttpClient, url0: String, key: String, model0: String, prompt: String, image: ByteArray,
+             strength: Double? = null): ByteArray {
+        val url = url0.trim().trimEnd('/')
+        if (url.isBlank()) error("manca l'indirizzo del servizio immagini")
+        unsupported(url)?.let { error(it) }
+        val model = model0.trim().ifBlank { defaultModel(url) }
+        val auth = if (key.isNotBlank()) mapOf("Authorization" to "Bearer $key") else emptyMap()
+        val type = mime(image)
+        val b64 = Base64.encodeToString(image, Base64.NO_WRAP)
+        if ("generativelanguage.googleapis.com" in url) {
+            var base = url.removeSuffix("/openai")
+            if (!Regex("/v1(beta)?$").containsMatchIn(base)) base += "/v1beta"
+            val r = post(http, "$base/models/${model.removePrefix("models/")}:generateContent", JSONObject()
+                .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray()
+                    .put(JSONObject().put("inline_data", JSONObject().put("mime_type", type).put("data", b64)))
+                    .put(JSONObject().put("text", prompt)))))
+                .put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("IMAGE").put("TEXT"))),
+                if (key.isNotBlank()) mapOf("x-goog-api-key" to key) else emptyMap())
+            val cands = r.optJSONArray("candidates") ?: JSONArray()
+            for (i in 0 until cands.length()) {
+                val parts = cands.getJSONObject(i).optJSONObject("content")?.optJSONArray("parts") ?: continue
+                for (k in 0 until parts.length()) {
+                    val d = parts.getJSONObject(k).let { it.optJSONObject("inlineData") ?: it.optJSONObject("inline_data") } ?: continue
+                    if (d.optString("data").isNotBlank()) return Base64.decode(d.getString("data"), Base64.DEFAULT)
+                }
+            }
+            error("Gemini non ha mandato un'immagine: ${r.toString().take(200)}")
+        }
+        if ("openrouter.ai" in url) {
+            val content = JSONArray().put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:$type;base64,$b64")))
+                .put(JSONObject().put("type", "text").put("text", prompt))
+            val r = post(http, "$url/chat/completions", JSONObject().put("model", model).put("modalities", JSONArray().put("image").put("text"))
+                .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content))), auth)
+            val msg = r.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message") ?: JSONObject()
+            val imgs = msg.optJSONArray("images") ?: JSONArray()
+            for (i in 0 until imgs.length()) {
+                val u = imgs.getJSONObject(i).optJSONObject("image_url")?.optString("url").orEmpty()
+                if (u.isNotBlank()) return fromUrl(http, u)
+            }
+            error("OpenRouter non ha mandato un'immagine (il modello sa modificarle?): ${msg.optString("content").take(150)}")
+        }
+        val ext = when (type) { "image/jpeg" -> "jpg"; "image/webp" -> "webp"; else -> "png" }
+        val form = okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM)
+            .addFormDataPart("model", model).addFormDataPart("prompt", prompt).addFormDataPart("n", "1")
+            .addFormDataPart("image", "foto.$ext", image.toRequestBody(type.toMediaType()))
+        if (!model.lowercase().startsWith("gpt-image")) form.addFormDataPart("response_format", "b64_json")
+        if (strength != null && "api.openai.com" !in url) form.addFormDataPart("strength", strength.toString())
+        val req = Request.Builder().url(url + if (hasPath(url)) "/images/edits" else "/v1/images/edits").post(form.build())
+        auth.forEach { (k, v) -> req.header(k, v) }
+        val r = http.newCall(req.build()).execute().use { resp ->
+            val t = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) throw HttpError(resp.code, t.take(300))
+            JSONObject(t)
+        }
+        val d = r.optJSONArray("data")?.optJSONObject(0) ?: JSONObject()
+        if (d.optString("b64_json").isNotBlank()) return Base64.decode(d.getString("b64_json"), Base64.DEFAULT)
+        if (d.optString("url").isNotBlank()) return fromUrl(http, d.getString("url"))
+        error("il servizio non ha mandato un'immagine: ${r.toString().take(200)}")
+    }
+
     /** Modelli del servizio che sembrano fare immagini. */
     fun models(http: OkHttpClient, url0: String, key: String): List<String> {
         val url = url0.trim().trimEnd('/')

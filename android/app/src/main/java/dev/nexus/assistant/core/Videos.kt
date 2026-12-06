@@ -77,18 +77,38 @@ object Videos {
 
     /** Avvia il video sul servizio e lo segue in sottofondo. Ritorna l'id del lavoro. */
     suspend fun start(ctx: Context, prompt: String, seconds: Double, shape: String, startImage: String?, parts: List<String>,
-                      title: String, narration: String): String {
+                      title: String, narration: String, endImage: String? = null, sourceVideo: String? = null,
+                      strength: Double? = null, keepAudio: Boolean = true): String {
         val t = target()
         val (w, h) = dims(shape)
-        val img = startImage?.takeIf { it.isNotBlank() }?.let { p ->
-            File(p).takeIf { it.isFile }?.readBytes() ?: error(tr("Non trovo l'immagine da animare"))
+        // foto grandi o HEIC/WebP: un JPEG da 2048 px basta (il server la adatta comunque alla risoluzione del video)
+        fun bytes(p: String?): ByteArray? = p?.takeIf { it.isNotBlank() }?.let { path ->
+            val f = File(path).takeIf { it.isFile } ?: error(tr("Non trovo l'immagine da animare"))
+            if (f.extension.lowercase() in setOf("jpg", "jpeg", "png") && f.length() < 8L shl 20) f.readBytes() else Media.jpeg(f, 2048)
         }
-        val extra = mapOf("upscale" to Prefs.vidUpscale, "upscaler" to Prefs.vidUpscaler, "transition" to Prefs.vidTransition,
+        val img = withContext(Dispatchers.IO) { bytes(startImage) }
+        val end = withContext(Dispatchers.IO) { bytes(endImage) }
+        if (end != null && VideoApi.isOpenAi(t.url)) error(tr("Sora non sa finire su un'immagine scelta: usa il tuo PC con LTX in Configura → Video"))
+        // video da modificare con l'AI: va al PC così com'è (LTX lo rimpicciolisce da solo); senza secondi lo usa tutto, max 60 s
+        val src = sourceVideo?.takeIf { it.isNotBlank() }?.let { File(it).takeIf { f -> f.isFile } ?: error(tr("Non trovo il video da modificare")) }
+        if (src != null && VideoApi.isOpenAi(t.url)) error(tr("Sora non sa modificare un video: usa il tuo PC con LTX in Configura → Video"))
+        if (src != null && src.length() > 700L shl 20) error(tr("Il video è troppo grande da mandare: taglialo prima (edit_media) o scegline un pezzo"))
+        val secs = if (src != null && seconds <= 0) withContext(Dispatchers.IO) {
+            runCatching { android.media.MediaMetadataRetriever().run {
+                setDataSource(src.absolutePath)
+                (extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toDoubleOrNull() ?: 60000.0).also { release() }
+            } }.getOrDefault(60000.0) / 1000.0
+        }.coerceIn(1.0, 60.0) else seconds
+        val extra = mutableMapOf<String, Any?>("upscale" to Prefs.vidUpscale, "upscaler" to Prefs.vidUpscaler, "transition" to Prefs.vidTransition,
             "fade" to Prefs.vidFade, "format" to Prefs.vidFormat, "title" to title, "narration" to narration)
-        val job = withContext(Dispatchers.IO) { VideoApi.create(http, t.url, t.key, t.model, prompt, seconds, w, h, img, parts, extra) }
-        val list = pending().apply { put(JSONObject().put("id", job.id).put("url", t.url).put("key", t.key).put("secs", seconds)) }
+        if (src != null) extra += mapOf("strength" to (strength ?: 0.87).coerceIn(0.3, 0.95), "src_audio" to if (keepAudio) "keep" else "new",
+            "transition" to "cut")
+        val job = withContext(Dispatchers.IO) {
+            VideoApi.create(http, t.url, t.key, t.model, prompt, if (src != null && seconds <= 0) 0.0 else seconds, w, h, img, parts, extra, end, src)
+        }
+        val list = pending().apply { put(JSONObject().put("id", job.id).put("url", t.url).put("key", t.key).put("secs", secs)) }
         Prefs.vidPending = list.toString(); Prefs.save()
-        follow(ctx.applicationContext, job.id, t.url, t.key, seconds)
+        follow(ctx.applicationContext, job.id, t.url, t.key, secs)
         return job.id
     }
 

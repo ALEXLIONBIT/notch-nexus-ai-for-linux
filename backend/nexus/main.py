@@ -21,6 +21,8 @@ NO = re.compile(r"\b(no|annulla|ferma|stop|lascia|non farlo|aspetta)\b", re.I)
 
 
 IMG_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
+MEDIA_EXT = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".3gp", ".m4v", ".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg",
+             ".opus", ".heic", ".heif"}
 BLIND = {"click", "drag", "move_mouse", "type_text", "press_keys"}   # azioni alla cieca su uno schermo forse cambiato
 
 
@@ -977,9 +979,19 @@ class Nexus:
                     out = CACHE / f"allegato_{uuid.uuid4().hex[:8]}.jpg"
                     img.save(out, quality=88)
                     images.append(str(out))
-                    notes.append(f"[immagine allegata: {p.name}]")
+                    notes.append(f"[immagine allegata: {p} ({img.size[0]}x{img.size[1]} ridotta): per modificarla usa "
+                                 "edit_image o edit_media, per animarla generate_video con start_image]")
                 except Exception as e:
                     notes.append(f"[immagine {p.name} non leggibile: {e}]")
+                continue
+            if p.suffix.lower() in MEDIA_EXT:
+                from . import media
+                try:
+                    what = media.describe(p)
+                except Exception:
+                    what = p.suffix.lower().lstrip(".")
+                notes.append(f"[{what} allegato: {p}: per montarlo a ritmo di musica usa make_montage, per tagli, velocità e "
+                             "colori edit_media, per trasformarlo con l'AI (stile, neve, cartone…) generate_video con video]")
                 continue
             txt = None
             if p.stat().st_size <= 60_000:

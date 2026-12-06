@@ -58,11 +58,13 @@ object Agents {
 
     fun client(): AgentsApi.Client? = if (pc.isBlank()) null else AgentsApi.Client(pc, key, http, "phone")
 
-    /** I PC possibili: i cervelli Ollama non locali e il servizio immagini "NEXUS sul PC". */
+    /** I PC possibili: quelli di casa o in Tailscale (vedi Home, anche il PC con la API key), i cervelli Ollama
+     *  non locali e il servizio immagini "NEXUS sul PC". */
     private fun candidates(): List<Pair<String, String>> {
-        val out = Prefs.providers.filter { it.baseUrl.isNotBlank() && !LocalOllama.isLocal(it) && it.kind == "ollama" }
-            .map { it.baseUrl.trim().trimEnd('/').removeSuffix("/v1") to it.apiKey }.toMutableList()
-        if (Prefs.imageUrl.isNotBlank()) out += Prefs.imageUrl.trim().trimEnd('/').removeSuffix("/v1") to ""
+        val out = Home.candidates().map { it.url to it.key }.toMutableList()
+        out += Prefs.providers.filter { it.baseUrl.isNotBlank() && !LocalOllama.isLocal(it) && it.kind == "ollama" }
+            .map { Home.base(it.baseUrl) to it.apiKey }
+        if (Prefs.imageUrl.isNotBlank()) out += Home.base(Prefs.imageUrl) to (Images.brainFor(Prefs.imageUrl)?.apiKey ?: "")
         return out.distinctBy { it.first }
     }
 
@@ -83,7 +85,7 @@ object Agents {
                 if (e is AgentsApi.HttpError && e.code == 403) why = e.message ?: ""
             }
             pc = ""
-            error = why.ifBlank { tr("Non trovo NEXUS sul PC: serve il PC acceso con NEXUS 0.12 o più e un cervello \"Ollama su un PC\" che punta a lui (Tailscale).") }
+            error = why.ifBlank { tr("Non trovo un tuo PC con gli agenti: serve il PC acceso con NEXUS (o il proxy della API key) e un cervello che punta a lui in Tailscale.") }
             false
         } finally { searching = false }
     }

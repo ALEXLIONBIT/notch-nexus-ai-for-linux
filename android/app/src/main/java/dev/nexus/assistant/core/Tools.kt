@@ -20,7 +20,8 @@ data class ToolResult(val text: String, val imageB64: String? = null)
 
 /** Le azioni che il cervello può fare sul telefono. */
 class Tools(private val ctx: Context, private val onStep: (String) -> Unit, private val hideUi: () -> Unit,
-            private val onImage: (String) -> Unit = {}, private val confirm: suspend (String) -> Boolean = { true }) {
+            private val onImage: (String) -> Unit = {}, private val confirm: suspend (String) -> Boolean = { true },
+            private val onMedia: (String) -> Unit = {}) {
 
     // ------------------------------------------------------------ schema per il modello
     private fun fn(name: String, desc: String, props: JSONObject = JSONObject(), req: List<String> = emptyList()) =
@@ -30,6 +31,9 @@ class Tools(private val ctx: Context, private val onStep: (String) -> Unit, priv
     private fun s(desc: String) = JSONObject().put("type", "string").put("description", desc)
     private fun n(desc: String) = JSONObject().put("type", "number").put("description", desc)
     private fun e(vararg v: String) = JSONObject().put("type", "string").put("enum", JSONArray(v.toList()))
+    private fun b(desc: String) = JSONObject().put("type", "boolean").put("description", desc)
+    private fun arr(desc: String) = JSONObject().put("type", "array").put("items", JSONObject().put("type", "string")).put("description", desc)
+    private val LOOKS = arrayOf("naturale", "vivace", "cinematico", "bianco e nero", "vintage", "caldo", "freddo", "nessuno")
 
     val schemas: JSONArray = JSONArray(listOf(
         fn("open_app", "Apre un'app installata sul telefono (es. WhatsApp, Instagram, Spotify, Fotocamera).",
@@ -63,14 +67,59 @@ class Tools(private val ctx: Context, private val onStep: (String) -> Unit, priv
             JSONObject().put("prompt", s("descrizione dettagliata in inglese")).put("shape", e("quadrata", "verticale", "orizzontale")), listOf("prompt")),
         fn("generate_video", "Crea un video con audio da una descrizione (servizio di Configura → Video). Prompt IN INGLESE: soggetto, azione, " +
             "ambiente, luce, movimento di camera e alla fine 'Sound: ...' con i suoni. Video lunghi fino a 60 s si fanno da soli unendo più parti: " +
-            "metti i secondi che chiede l'utente. Si crea in sottofondo: avvisa che ci vogliono alcuni minuti.",
-            JSONObject().put("prompt", s("descrizione in inglese con 'Sound: ...' alla fine")).put("seconds", n("durata in secondi, 1-60 (se non la dice: 5)"))
+            "metti i secondi che chiede l'utente. Si crea in sottofondo: avvisa che ci vogliono alcuni minuti. " +
+            "Con 'video' MODIFICA CON L'AI un video della chat: LTX sul PC lo ridisegna seguendone movimento e inquadrature " +
+            "(\"fallo in stile cartone\", \"mettici la neve\", \"trasformalo in un film anni '80\"); il prompt descrive tutto il video " +
+            "risultante ('The same ... but ...'). Per tagli, velocità, colori e scritte usa edit_media. Mai per cambiare la faccia o l'identità di persone reali.",
+            JSONObject().put("prompt", s("descrizione in inglese con 'Sound: ...' alla fine"))
+                .put("seconds", n("durata in secondi, 1-60 (se non la dice: 5); con 'video': quanto del video usare, vuoto = tutto (max 60)"))
+                .put("video", s("id di un video della chat (a1, r2…) da modificare con l'AI (video-to-video)"))
+                .put("strength", n("con 'video': quanto cambiare, 0.8 ritocchi, 0.87 cambia oggetti e stile (predefinito), 0.93 reinventa seguendo il movimento"))
+                .put("keep_audio", JSONObject().put("type", "boolean").put("description", "con 'video': tieni l'audio originale (predefinito); false = suoni nuovi dell'AI"))
                 .put("shape", e("orizzontale", "verticale", "quadrata"))
                 .put("use_last_image", JSONObject().put("type", "boolean").put("description", "anima l'ultima immagine creata (diventa il primo fotogramma)"))
+                .put("start_image", s("id di una foto della chat (a1, r2…) da cui il video PARTE (primo fotogramma)"))
+                .put("end_image", s("id di una foto della chat su cui il video deve FINIRE (ultimo fotogramma); anche insieme a start_image"))
                 .put("parts", JSONObject().put("type", "array").put("items", JSONObject().put("type", "string"))
                     .put("description", "per i video lunghi: cosa succede nelle parti dopo la prima (in inglese), in ordine"))
                 .put("title", s("testo da scrivere sul video all'inizio, solo se richiesto"))
                 .put("narration", s("testo letto da una voce narrante, solo se richiesto")), listOf("prompt")),
+        fn("make_montage", "Monta video e foto della chat A RITMO DI MUSICA (lo fa il PC): trova i battiti della canzone, sceglie i " +
+            "momenti migliori e taglia sui battiti, con transizioni ed effetti. Per 'montalo', 'fai un video con queste foto e questa " +
+            "canzone', 'edit', 'reel'. I file sono gli id degli allegati (a1, a2…) o dei risultati (r1…).",
+            JSONObject().put("files", arr("id di video e foto, nell'ordine")).put("music", s("id della canzone; vuoto = suoni originali"))
+                .put("seconds", n("durata; 0 = automatica (max 60)")).put("style", e("veloce", "normale", "lento"))
+                .put("shape", e("auto", "verticale", "orizzontale", "quadrata")).put("look", e(*LOOKS))
+                .put("transition", e("auto", "taglio", "dissolvenza", "flash", "zoom", "scorri"))
+                .put("effects", e("auto", "nessuno", "flash", "scossa", "entrambi"))
+                .put("title", s("scritta grande all'inizio, solo se richiesta"))
+                .put("original_audio", n("volume dei suoni dei video sotto la musica, 0-1 (0 = solo musica)"))
+                .put("music_start", n("secondo della canzone da cui partire; vuoto = il pezzo più carico")), listOf("files")),
+        fn("edit_media", "Modifica foto, video o audio della chat (lo fa il PC, tutto in un passo): taglia, velocità/rallentatore, al contrario, " +
+            "ruota, specchia, verticale/quadrato, colori e filtri, luminosità, scritte, musica sotto, togli l'audio, dissolvenze, " +
+            "stabilizza, boomerang, GIF, estrai l'audio o un fotogramma, comprimi per WhatsApp. Più video = messi in fila. " +
+            "Per cambiare il CONTENUTO di una foto (sfondo, oggetti, stile) usa edit_image.",
+            JSONObject().put("files", arr("id del file (o più video da unire)")).put("music", s("id della canzone da mettere sotto"))
+                .put("start", s("da dove tenere, secondi o mm:ss")).put("end", s("fin dove tenere, secondi o mm:ss"))
+                .put("speed", n("0.25-4: 2 = doppia velocità, 0.5 = rallentatore")).put("reverse", b("al contrario"))
+                .put("rotate", JSONObject().put("type", "integer").put("enum", JSONArray(listOf(0, 90, 180, 270))))
+                .put("flip", e("orizzontale", "verticale")).put("shape", e("originale", "verticale", "orizzontale", "quadrata"))
+                .put("fit", e("riempi", "sfocato", "intero")).put("look", e(*LOOKS))
+                .put("brightness", n("-100…100")).put("contrast", n("-100…100")).put("saturation", n("-100…100 (-100 = bianco e nero)"))
+                .put("blur", b("sfoca tutto")).put("text", s("scritta da mettere")).put("text_position", e("alto", "centro", "basso"))
+                .put("text_start", n("secondo")).put("text_end", n("secondo"))
+                .put("music_volume", n("0-2")).put("original_volume", n("suoni originali 0-2 (0 = muto)")).put("mute", b("togli l'audio"))
+                .put("fade", b("dissolvenza all'inizio e alla fine")).put("stabilize", b("stabilizza")).put("boomerang", b("avanti e indietro"))
+                .put("loop", JSONObject().put("type", "integer").put("description", "quante volte ripetere"))
+                .put("resize", JSONObject().put("type", "integer").put("description", "lato lungo in pixel"))
+                .put("whatsapp", b("comprimi per WhatsApp")).put("frame_at", n("con output foto: secondo del video"))
+                .put("output", e("video", "foto", "gif", "audio")), listOf("files")),
+        fn("edit_image", "Cambia il contenuto di una foto con l'AI (servizio delle immagini): 'togli lo sfondo', 'fallo di sera', " +
+            "'mettici un cappello', 'stile cartone'. Prompt IN INGLESE e preciso su cosa cambiare e cosa tenere.",
+            JSONObject().put("file", s("id della foto (a1, r2…)")).put("prompt", s("cosa cambiare, in inglese"))
+                .put("strength", n("solo per il PC: quanto cambiare 0.1-1 (0.6 di base)")), listOf("file", "prompt")),
+        fn("look_file", "Guarda una foto della chat (o un fotogramma di un video) per sapere cosa c'è, prima di decidere come montarla o modificarla.",
+            JSONObject().put("file", s("id del file (a1, r2…)")).put("second", n("per i video: secondo da guardare")), listOf("file")),
         fn("open_settings", "Apre una pagina delle impostazioni.",
             JSONObject().put("page", e("wifi", "bluetooth", "schermo", "suono", "batteria", "app", "posizione", "generale")), listOf("page")),
         fn("read_screen", "Legge i testi e i pulsanti sullo schermo con la loro posizione [x,y] (0-1000)."),
@@ -191,15 +240,53 @@ class Tools(private val ctx: Context, private val onStep: (String) -> Unit, priv
                 return ToolResult("Immagine creata e salvata nella Galleria (cartella NEXUS).")
             }
             "generate_video" -> {
-                onStep("Mando il video da fare")
-                val secs = a.optDouble("seconds", 5.0).let { if (it.isNaN()) 5.0 else it }.coerceIn(1.0, 60.0)
-                val img = if (a.optBoolean("use_last_image")) Images.lastPath ?: return ToolResult("Non ho ancora creato immagini da animare.") else null
+                val srcRef = a.optString("video")
+                val src = srcRef.takeIf { it.isNotBlank() }?.let { r ->
+                    val f = Media.resolve(ctx, r) ?: return ToolResult("Non trovo il video '$r' nella chat: usa gli id (a1, r2…).")
+                    if (Media.kindOf(f.name) != "video") return ToolResult("$r non è un video: per le foto usa edit_image o start_image.")
+                    f
+                }
+                onStep(if (src != null) tr("Mando il video da modificare") else "Mando il video da fare")
+                val asked = a.optDouble("seconds", Double.NaN).takeIf { !it.isNaN() && it > 0 }
+                val secs = (asked ?: if (src != null) 0.0 else 5.0).let { if (it > 0) it.coerceIn(1.0, 60.0) else 0.0 }
+                listOf("start_image", "end_image").map { a.optString(it) }.firstOrNull { it.isNotBlank() && Media.resolve(ctx, it) == null }
+                    ?.let { return ToolResult("Non trovo la foto '$it' nella chat: usa gli id (a1, r2…).") }
+                fun pic(k: String): String? = a.optString(k).takeIf { it.isNotBlank() }?.let { Media.resolve(ctx, it)?.absolutePath }
+                val img = pic("start_image")
+                    ?: if (a.optBoolean("use_last_image")) Images.lastPath ?: return ToolResult("Non ho ancora creato immagini da animare.") else null
+                val end = pic("end_image")
                 val parts = a.optJSONArray("parts")?.let { p -> (0 until p.length()).map { p.optString(it) } } ?: emptyList()
                 Videos.start(ctx, a.optString("prompt"), secs, a.optString("shape", "orizzontale"), img, parts,
-                    a.optString("title"), a.optString("narration"))
+                    a.optString("title"), a.optString("narration"), end, src?.absolutePath,
+                    a.optDouble("strength", Double.NaN).takeIf { !it.isNaN() }, a.optBoolean("keep_audio", true))
+                if (src != null) return ToolResult("Modifica del video ${Media.idOf(src)} con l'AI avviata sul PC: ci vogliono alcuni minuti " +
+                    "(circa 25 secondi per ogni secondo di video). Quando è pronto arriva una notifica e compare in chat.")
                 val s = if (secs % 1.0 == 0.0) secs.toInt().toString() else secs.toString()
                 return ToolResult("Video da $s secondi avviato: ci vogliono circa ${Videos.minutes(secs)} minuti. Quando è pronto arriva " +
                     "una notifica e compare in chat; intanto l'utente può chiedere altro.")
+            }
+            "make_montage", "edit_media" -> {
+                val (text, f) = Media.tool(ctx, name, a, onStep)
+                if (f != null) { if (Media.kindOf(f.name) == "image") onImage(f.absolutePath) else onMedia(f.absolutePath) }
+                return ToolResult(text)
+            }
+            "edit_image" -> {
+                val src = Media.resolve(ctx, a.optString("file")) ?: return ToolResult("Non trovo la foto '${a.optString("file")}': usa gli id (a1, r2…).")
+                if (Media.kindOf(src.name) != "image") return ToolResult("${a.optString("file")} non è una foto: per i video usa edit_media.")
+                onStep(tr("Modifico la foto con l'AI"))
+                val strength = a.optDouble("strength", Double.NaN).takeIf { !it.isNaN() }
+                val f = Images.edit(ctx, src, a.optString("prompt"), strength)
+                onImage(f.absolutePath)
+                return ToolResult("Foto modificata: ${Media.idOf(f)} (${Media.describe(f)}), già nella chat e nella Galleria.")
+            }
+            "look_file" -> {
+                val f = Media.resolve(ctx, a.optString("file")) ?: return ToolResult("Non trovo '${a.optString("file")}' nella chat.")
+                val kind = Media.kindOf(f.name)
+                if (kind != "image" && kind != "video") return ToolResult("${Media.idOf(f)} è ${Media.describe(f)}: non c'è niente da guardare.")
+                onStep(tr("Guardo {}", Media.idOf(f)))
+                val sec = a.optDouble("second", 1.0).let { if (it.isNaN()) 1.0 else it }
+                val img = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Media.jpeg(f, 1024, (sec * 1000).toLong()) }
+                return ToolResult("Ecco ${Media.idOf(f)} (${Media.describe(f)}).", Media.b64(img))
             }
             "do_not_disturb" -> {
                 val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager

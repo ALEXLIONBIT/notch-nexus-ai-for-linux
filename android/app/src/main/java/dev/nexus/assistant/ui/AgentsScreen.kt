@@ -1,8 +1,10 @@
 package dev.nexus.assistant.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -13,19 +15,30 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -95,34 +109,43 @@ fun AgentsAskBar(onOpen: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Una sessione aperta: il lavoro sul PC (id) oppure una nuova che parte col primo messaggio (agente + progetto). */
+private data class Session(val id: String, val agent: String, val folder: String)
+
+/**
+ * Scheda Agenti: in alto "Nuova sessione" (agente + progetto → Avvia apre la chat), sotto le sessioni sul PC.
+ * Toccando una sessione si apre come una chat: i messaggi tuoi e dell'agente a fumetti, i passi che fa, i permessi
+ * con Sì / Sempre / No e il campo per scrivergli.
+ */
 @Composable
 fun AgentsScreen() {
-    val th = Look.theme
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var agent by remember { mutableStateOf("claude") }
-    var folder by remember { mutableStateOf("") }
-    var task by remember { mutableStateOf("") }
-    var msg by remember { mutableStateOf("") }
-    var open by remember { mutableStateOf("") }          // lavoro con i passi aperti
-    var log by remember { mutableStateOf(listOf<AgentsApi.Entry>()) }
+    var open by remember { mutableStateOf<Session?>(null) }
     LaunchedEffect(Unit) {
         Agents.refresh(ctx); Agents.loadProjects()
         while (true) { delay(4000); Agents.refresh(ctx) }   // mentre la scheda è aperta si aggiorna da sola
     }
-    LaunchedEffect(open, Agents.jobs) {
-        val c = Agents.client()
-        if (open.isNotBlank() && c != null)
-            runCatching { withContext(Dispatchers.IO) { c.detail(open).second } }.onSuccess { log = it }
-    }
+    val s = open
+    if (s != null) { BackHandler { open = null }; AgentChat(s, onBack = { open = null }, onStarted = { id -> open = s.copy(id = id) }) }
+    else SessionList { open = it }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SessionList(onOpen: (Session) -> Unit) {
+    val th = Look.theme
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var agent by rememberSaveable { mutableStateOf("claude") }
+    var folder by rememberSaveable { mutableStateOf("") }
+    var msg by remember { mutableStateOf("") }
     val field = OutlinedTextFieldDefaults.colors(focusedTextColor = th.ink, unfocusedTextColor = th.ink, focusedBorderColor = Look.led,
         unfocusedBorderColor = th.inkSoft.copy(alpha = .4f), focusedLabelColor = Look.led, unfocusedLabelColor = th.inkSoft, cursorColor = Look.led)
 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             SectionTitle(tr("Agenti sul PC"))
-            Text(tr("Claude Code, Codex, Gemini e opencode lavorano sul PC nei tuoi progetti. Puoi anche dirlo a voce: “di' a Claude di …”."),
+            Text(tr("Claude Code, Codex, Gemini e opencode lavorano sul PC nei tuoi progetti: apri una sessione e scrivigli come in chat. Puoi anche dirlo a voce: “di' a Claude di …”."),
                 color = th.inkSoft, fontSize = 13.sp)
             Spacer(Modifier.height(6.dp))
             when {
@@ -134,10 +157,10 @@ fun AgentsScreen() {
                 else -> Text("✓ " + tr("Collegato a {}", Agents.pc.substringAfter("://")), color = Look.led, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        // ---------- nuovo lavoro
+        // ---------- nuova sessione
         if (Agents.pc.isNotBlank()) item {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(chipColor()).padding(12.dp)) {
-                Text(tr("Nuovo lavoro"), color = th.ink, fontWeight = FontWeight.Bold)
+                Text(tr("Nuova sessione"), color = th.ink, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     AgentsApi.NAMES.forEach { (k, label) ->
@@ -152,66 +175,146 @@ fun AgentsScreen() {
                     modifier = Modifier.fillMaxWidth(), colors = field)
                 if (Agents.projects.isNotEmpty()) FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Agents.projects.filter { folder.isBlank() || folder.startsWith("/") || it.first.contains(folder, true) }.take(8).forEach { (name, path) ->
+                    Agents.projects.filter { folder.isBlank() || folder.startsWith("/") || it.first.contains(folder, true) }.take(10).forEach { (name, path) ->
                         Text(name, color = th.ink, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(50))
                             .background(if (folder == path) Look.led.copy(alpha = .4f) else Color(0x14000000))
                             .clickable { folder = path }.padding(horizontal = 10.dp, vertical = 6.dp))
                     }
                 }
-                OutlinedTextField(task, { task = it }, label = { Text(tr("Cosa deve fare")) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp).padding(top = 6.dp), colors = field)
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     PrimaryButton(tr("Avvia")) {
-                        if (folder.isBlank() || task.isBlank()) msg = tr("Scrivi il progetto e cosa deve fare")
-                        else scope.launch {
-                            msg = tr("Avvio…")
-                            msg = Agents.act(ctx) { it.start(agent, folder, task) } ?: ""
-                            if (msg.isBlank()) task = ""
-                        }
+                        if (folder.isBlank()) msg = tr("Scegli il progetto")
+                        else { msg = ""; onOpen(Session("", agent, folder.trim())) }
                     }
                     if (msg.isNotBlank()) Text(msg, color = th.inkSoft, fontSize = 12.sp, modifier = Modifier.padding(start = 10.dp))
                 }
             }
         }
-        // ---------- lavori
+        // ---------- sessioni sul PC
+        if (Agents.jobs.isNotEmpty()) item { Text(tr("Sessioni"), color = th.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
         items(Agents.jobs, key = { it.id }) { j ->
-            var reply by remember(j.id) { mutableStateOf("") }
-            var err by remember(j.id) { mutableStateOf("") }
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(chipColor()).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(chipColor())
+                .clickable { onOpen(Session(j.id, j.agent, j.folder)) }.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("🤖 ${j.label} · ${j.folder}", color = th.ink, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1)
                     Text(statusText(j), color = if (j.waitsForYou) Color(0xFFE0A030) else if (j.status == "error") Color(0xFFD9364B) else th.inkSoft,
                         fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Text(j.title, color = th.inkSoft, fontSize = 12.sp, maxLines = 2)
-                PermissionRow(j) { err = it }
-                if (j.last.isNotBlank() && j.pending == null) Text(j.last, color = th.ink, fontSize = 14.sp,
-                    maxLines = if (open == j.id) 40 else 6)
-                if (j.error.isNotBlank()) Text(j.error, color = Color(0xFFD9364B), fontSize = 12.sp)
-                if (open == j.id) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0x14000000)).padding(8.dp)) {
-                    log.takeLast(30).forEach { e ->
-                        val icon = when (e.t) { "tool" -> if (e.status == "failed") "✗" else "▸"; "you" -> "🗣"; "agent" -> "🤖"; "perm" -> "🔑"; else -> "·" }
-                        Text("$icon ${e.text}", color = th.inkSoft, fontSize = 11.sp, fontFamily = if (e.t == "tool") FontFamily.Monospace else null,
-                            maxLines = if (e.t == "agent") 4 else 2)
-                    }
-                }
-                if (j.status != "stopped") OutlinedTextField(reply, { reply = it },
-                    label = { Text(if (j.status == "question") tr("Rispondi a {}", j.label) else tr("Scrivi a {}", j.label)) },
-                    modifier = Modifier.fillMaxWidth(), colors = field)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (reply.isNotBlank()) PrimaryButton(tr("Manda")) {
-                        val t = reply.trim(); reply = ""
-                        scope.launch { err = Agents.act(ctx) { it.send(j.id, t) } ?: "" }
-                    }
-                    SoftButton(if (open == j.id) tr("Nascondi passi") else tr("Passi")) { open = if (open == j.id) "" else j.id }
-                    if (j.active || j.status == "question") SoftButton(tr("Ferma")) { scope.launch { err = Agents.act(ctx) { it.stop(j.id) } ?: "" } }
-                    Spacer(Modifier.width(4.dp))
-                    Text(j.id, color = th.inkSoft, fontSize = 11.sp)
-                }
-                if (err.isNotBlank()) Text(err, color = Color(0xFFD9364B), fontSize = 12.sp)
+                Text((j.last.ifBlank { j.title }).replace('\n', ' '), color = th.inkSoft, fontSize = 13.sp, maxLines = 2)
             }
         }
         item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+/** La sessione come chat. Se è nuova (id vuoto) il primo messaggio la fa partire sul PC. */
+@Composable
+private fun AgentChat(s: Session, onBack: () -> Unit, onStarted: (String) -> Unit) {
+    val th = Look.theme
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var log by remember(s.id) { mutableStateOf(listOf<AgentsApi.Entry>()) }
+    var job by remember(s.id) { mutableStateOf(Agents.jobs.firstOrNull { it.id == s.id }) }
+    var text by rememberSaveable(s.id) { mutableStateOf("") }
+    var err by remember(s.id) { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    val label = AgentsApi.NAMES.firstOrNull { it.first == s.agent }?.second ?: s.agent
+    val folderName = s.folder.trimEnd('/').substringAfterLast('/')
+    // mentre la chat è aperta: i messaggi e i passi nuovi ogni secondo e mezzo
+    LaunchedEffect(s.id) {
+        if (s.id.isBlank()) return@LaunchedEffect
+        while (true) {
+            Agents.client()?.let { c ->
+                runCatching { withContext(Dispatchers.IO) { c.detail(s.id) } }.onSuccess { (j, l) -> job = j; log = l; err = "" }
+                    .onFailure { err = it.message ?: "" }
+            }
+            delay(1500)
+        }
+    }
+    val st = rememberLazyListState()
+    LaunchedEffect(log.size, job?.pending) { if (log.isNotEmpty()) st.animateScrollToItem(log.size) }
+
+    fun send() {
+        val t = text.trim()
+        if (t.isEmpty() || sending) return
+        text = ""; sending = true
+        scope.launch {
+            if (s.id.isBlank()) {
+                var started: AgentsApi.Job? = null
+                err = Agents.act(ctx) { c -> c.start(s.agent, s.folder, t).also { started = it } } ?: ""
+                started?.let { onStarted(it.id) } ?: run { text = t }
+            } else {
+                err = Agents.act(ctx) { it.send(s.id, t) } ?: ""
+                if (err.isBlank()) log = log + AgentsApi.Entry("you", t, "")
+            }
+            sending = false
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        // ---------- in alto: indietro, chi e dove, stato, ferma
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Indietro"), tint = th.ink,
+                modifier = Modifier.size(40.dp).clip(CircleShape).clickable { onBack() }.padding(8.dp))
+            Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                Text("🤖 ${job?.label ?: label} · ${job?.folder ?: folderName}", color = th.ink, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(job?.let { statusText(it) + " · " + it.id } ?: tr("nuova sessione: scrivi cosa deve fare"),
+                    color = if (job?.waitsForYou == true) Color(0xFFE0A030) else th.inkSoft, fontSize = 12.sp)
+            }
+            job?.takeIf { it.active || it.status == "question" }?.let { j ->
+                SoftButton(tr("Ferma")) { scope.launch { err = Agents.act(ctx) { it.stop(j.id) } ?: "" } }
+            }
+        }
+        // ---------- i messaggi
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = st, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (log.isEmpty()) item {
+                Text(if (s.id.isBlank()) tr("Scrivi a {} cosa deve fare nel progetto {}: parte appena mandi il messaggio.", label, folderName)
+                    else tr("Carico la sessione…"), color = th.inkSoft, fontSize = 13.sp, modifier = Modifier.padding(vertical = 12.dp))
+            }
+            items(log) { e -> Bubble(e) }
+            item {
+                val j = job
+                if (j != null && (j.status == "working" || j.status == "starting") && j.pending == null)
+                    Text(tr("{} lavora…", j.label), color = th.inkSoft, fontSize = 12.sp, fontStyle = FontStyle.Italic,
+                        modifier = Modifier.padding(vertical = 4.dp))
+            }
+        }
+        job?.let { PermissionRow(it) { m -> err = m } }
+        if (err.isNotBlank()) Text(err, color = Color(0xFFD9364B), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        // ---------- scrivi
+        if (job?.status != "stopped") Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(26.dp))
+            .background(if (th.dark) Color(0xFF22262C) else Color.White).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextField(text, { text = it }, placeholder = {
+                Text(if (job?.status == "question") tr("Rispondi a {}", job?.label ?: label) else tr("Scrivi a {}", job?.label ?: label), color = th.inkSoft)
+            }, modifier = Modifier.weight(1f).heightIn(min = 52.dp, max = 160.dp),
+                colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                    focusedTextColor = th.ink, unfocusedTextColor = th.ink, cursorColor = Look.led))
+            if (text.isNotBlank()) Icon(Icons.AutoMirrored.Filled.Send, tr("Manda"), tint = Color(0xFF0B1015),
+                modifier = Modifier.size(44.dp).clip(CircleShape).background(if (sending) Look.led.copy(alpha = .5f) else Look.led)
+                    .clickable { send() }.padding(11.dp))
+        } else Text(tr("Sessione fermata."), color = th.inkSoft, fontSize = 13.sp, modifier = Modifier.padding(vertical = 12.dp))
+    }
+}
+
+/** Una voce della sessione: i tuoi messaggi a destra, quelli dell'agente a sinistra, i passi in piccolo. */
+@Composable
+private fun Bubble(e: AgentsApi.Entry) {
+    val th = Look.theme
+    when (e.t) {
+        "you" -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+            Text(e.text, color = Color(0xFF0B1015), fontSize = 15.sp, modifier = Modifier.widthIn(max = 320.dp)
+                .clip(RoundedCornerShape(18.dp)).background(Look.led).padding(horizontal = 14.dp, vertical = 10.dp))
+        }
+        "agent" -> SelectionContainer {
+            Text(e.text, color = th.ink, fontSize = 15.sp, modifier = Modifier.widthIn(max = 340.dp)
+                .clip(RoundedCornerShape(18.dp)).background(chipColor()).padding(horizontal = 14.dp, vertical = 10.dp))
+        }
+        "tool" -> if (e.text.isNotBlank()) Text((if (e.status == "failed") "✗ " else "▸ ") + e.text,
+            color = if (e.status == "failed") Color(0xFFD9364B) else th.inkSoft, fontSize = 12.sp, fontFamily = FontFamily.Monospace,
+            maxLines = 2, modifier = Modifier.padding(start = 6.dp))
+        "perm" -> Text("🔑 " + e.text, color = th.inkSoft, fontSize = 12.sp, maxLines = 2, modifier = Modifier.padding(start = 6.dp))
+        else -> if (e.text.isNotBlank()) Text(e.text, color = th.inkSoft, fontSize = 12.sp, fontStyle = FontStyle.Italic,
+            maxLines = 3, modifier = Modifier.padding(start = 6.dp))
     }
 }

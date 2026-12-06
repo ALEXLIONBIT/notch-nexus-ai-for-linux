@@ -137,6 +137,83 @@ def generate(url, key, model, prompt, w=1024, h=1024, upscale=None):
     raise RuntimeError("il servizio non ha mandato un'immagine: " + json.dumps(r)[:200])
 
 
+def _mime(data):
+    return "image/jpeg" if data[:3] == b"\xff\xd8\xff" else "image/webp" if data[8:12] == b"WEBP" else "image/png"
+
+
+def _multipart(fields, files):
+    """Corpo multipart/form-data: fields {nome: testo}, files [(nome, nomefile, byte, tipo)]."""
+    import uuid
+    b = uuid.uuid4().hex
+    out = bytearray()
+    for k, v in fields.items():
+        out += f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+    for k, fn, data, ctype in files:
+        out += f'--{b}\r\nContent-Disposition: form-data; name="{k}"; filename="{fn}"\r\nContent-Type: {ctype}\r\n\r\n'.encode()
+        out += data + b"\r\n"
+    out += f"--{b}--\r\n".encode()
+    return bytes(out), f"multipart/form-data; boundary={b}"
+
+
+def edit(url, key, model, prompt, image, strength=None):
+    """Modifica una foto (byte) con un prompt: Gemini e OpenRouter ricevono la foto nella domanda, gli altri
+    /v1/images/edits (OpenAI gpt-image, xAI, un server NEXUS con Z-Image…). Ritorna i byte della nuova immagine."""
+    url = (url or "").strip().rstrip("/")
+    if not url:
+        raise RuntimeError("manca l'indirizzo del servizio immagini")
+    if msg := unsupported(url):
+        raise RuntimeError(msg)
+    model = (model or "").strip() or default_model(url)
+    auth = {"Authorization": f"Bearer {key}"} if key else {}
+    mime = _mime(image)
+    b64 = base64.b64encode(image).decode()
+    if "generativelanguage.googleapis.com" in url:
+        base = re.sub(r"/openai$", "", url)
+        if not re.search(r"/v1(beta)?$", base):
+            base += "/v1beta"
+        r = _post(f"{base}/models/{model.removeprefix('models/')}:generateContent", {
+            "contents": [{"parts": [{"inline_data": {"mime_type": mime, "data": b64}}, {"text": prompt}]}],
+            "generationConfig": {"responseModalities": ["IMAGE", "TEXT"]},
+        }, {"x-goog-api-key": key} if key else {})
+        for c in r.get("candidates", []):
+            for p in (c.get("content") or {}).get("parts", []):
+                d = p.get("inlineData") or p.get("inline_data")
+                if d and d.get("data"):
+                    return base64.b64decode(d["data"])
+        raise RuntimeError("Gemini non ha mandato un'immagine: " + json.dumps(r)[:200])
+    if "openrouter.ai" in url:
+        r = _post(f"{url}/chat/completions", {"model": model, "modalities": ["image", "text"], "messages": [{
+            "role": "user", "content": [{"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}},
+                                        {"type": "text", "text": prompt}]}]}, auth)
+        msg = (r.get("choices") or [{}])[0].get("message") or {}
+        for im in msg.get("images") or []:
+            u = (im.get("image_url") or {}).get("url") or ""
+            if u:
+                return _data_url(u)
+        raise RuntimeError("OpenRouter non ha mandato un'immagine (il modello sa modificarle?): " + (msg.get("content") or "")[:150])
+    path = url + ("/images/edits" if _has_path(url) else "/v1/images/edits")
+    fields = {"model": model, "prompt": prompt, "n": "1"}
+    if not model.lower().startswith("gpt-image"):
+        fields["response_format"] = "b64_json"
+    if strength is not None and "api.openai.com" not in url:
+        fields["strength"] = str(strength)
+    ext = {"image/jpeg": "jpg", "image/webp": "webp"}.get(mime, "png")
+    body, ctype = _multipart(fields, [("image", f"foto.{ext}", image, mime)])
+    req = urllib.request.Request(path, data=body, method="POST",
+                                 headers={"Content-Type": ctype, "User-Agent": "nexus-assistant", **auth})
+    try:
+        with urllib.request.urlopen(req, timeout=420) as resp:
+            r = json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"HTTP {e.code}: {e.read().decode(errors='replace')[:300]}") from None
+    d = (r.get("data") or [{}])[0]
+    if d.get("b64_json"):
+        return base64.b64decode(d["b64_json"])
+    if d.get("url"):
+        return _data_url(d["url"])
+    raise RuntimeError("il servizio non ha mandato un'immagine: " + json.dumps(r)[:200])
+
+
 def list_models(url, key):
     """Modelli del servizio che sembrano fare immagini (per i suggerimenti)."""
     url = (url or "").strip().rstrip("/")

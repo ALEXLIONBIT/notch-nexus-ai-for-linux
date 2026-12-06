@@ -87,6 +87,15 @@ object Images {
         save(ctx, bytes(prompt, shape)).also { lastPath = it }
     }
 
+    /** Modifica una foto con l'AI (stesso servizio delle immagini: Gemini, OpenAI, il PC con Z-Image…).
+     *  Il risultato va nella chat (r1, r2…) e nella Galleria; ritorna il file. */
+    suspend fun edit(ctx: Context, src: File, prompt: String, strength: Double?): File = withContext(Dispatchers.IO) {
+        val t = target()
+        val out = ImageApi.edit(http, t.url, t.key, t.model, prompt, Media.jpeg(src, 2048), strength)
+        Media.saveResult(ctx, out, "foto." + ImageApi.mime(out).substringAfter('/').replace("jpeg", "jpg"))
+            .also { lastPath = it.absolutePath }
+    }
+
     fun save(ctx: Context, data: ByteArray): String {
         val mime = ImageApi.mime(data)
         val name = "nexus-${System.currentTimeMillis()}." + mime.substringAfter('/').replace("jpeg", "jpg")

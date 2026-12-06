@@ -3,4 +3,5 @@
     <cache-path name="updates" path="updates/" />
     <files-path name="images" path="images/" />
     <files-path name="videos" path="videos/" />
+    <files-path name="media" path="media/" />
 </paths>

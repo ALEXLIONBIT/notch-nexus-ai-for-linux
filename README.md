@@ -42,6 +42,14 @@ Con un clic diventa un **casco robot a schermo intero** con il volto a LED, comp
   normalizzato. Personalizza → *Video* (telefono: Configura → *Video*) sceglie risoluzione, upscaler (Real-ESRGAN o
   SeedVR2), stacco netto o dissolvenza tra le parti, fade, formato WhatsApp. Si può animare l'ultima immagine creata e
   chiedere titolo e voce narrante. Quando è pronto arriva in chat (e sul telefono una notifica e la Galleria)
+- **Montaggi e modifiche**: manda in chat video, foto e una canzone e di' "montalo" → NEXUS trova i battiti della musica,
+  sceglie i pezzi migliori e li taglia **a ritmo**, con dissolvenze, colori, effetti sui colpi forti, titolo e audio
+  normalizzato (ffmpeg, incluso nell'app). A parole modifica anche foto e video: taglia, velocizza, ruota, verticale per
+  TikTok o WhatsApp, colori, scritte, musica sotto, togli o estrai l'audio, GIF, una foto da un video. **Foto con l'AI**:
+  "togli lo sfondo", "fallo di sera". **Video da un'immagine di partenza e una di arrivo** (LTX finisce esattamente
+  sulla seconda). **Video modificati con l'AI**: "fallo in stile cartone", "mettici la neve" → LTX ridisegna
+  il tuo video seguendone movimento e inquadrature, con l'audio originale. Dal telefono: tasto **+** in chat per
+  allegare, il lavoro lo fa il tuo PC e il risultato torna in chat
 - **WARP per l'exit node Tailscale** (spento finché non lo accendi): Personalizza → *Tailscale* → *Accendi WARP*.
   Telefono, portatile e ogni dispositivo della tua rete Tailscale che usa questo PC come **exit node** esce su internet
   cifrato attraverso **Cloudflare WARP**: i siti vedono un indirizzo di Cloudflare, non quello di casa. Su Linux WARP
@@ -103,6 +111,11 @@ In `android/` c'è NEXUS per Android: **tieni premuto il tasto laterale** (al po
 - Stessi provider del PC (il tuo PC via Tailscale, OpenAI, Claude, Gemini, Groq…, o **Ollama sul telefono** dentro NEXUS)
 - Stesso aspetto: temi, colori, forme ed editor di disegno a LED; layout apposta per i tablet
 - Immagini e **video lunghi con audio** dal tuo PC (API key) o da altri servizi, con risoluzione e upscaler a scelta
+- **Allegati in chat** (tasto **+**): foto, video e canzoni da montare a ritmo, modificare, animare (immagine di partenza
+  e di arrivo) o ridisegnare con l'AI (foto e video, anche con LTX); il lavoro lo fa il tuo PC e il risultato torna
+  in chat e in Galleria
+- **Agenti come chat**: scheda *Agenti* → scegli Claude Code, Codex, Gemini o opencode e il progetto → *Avvia* e gli scrivi
+  come in una chat, con i permessi Sì/Sempre/No; funziona col PC con NEXUS o con il PC della API key
 - **WARP**: Configura → *WARP*, scegli dove e *Accendi*: tutto il telefono esce da un tuo PC cifrato da Cloudflare WARP
   (serve l'app Tailscale), oppure *Solo questo telefono* con l'app 1.1.1.1 di Cloudflare
 

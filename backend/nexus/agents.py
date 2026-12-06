@@ -819,6 +819,48 @@ class Manager:
                     j.acp.close()
 
 
+def handle(m, cfg, method, path, query, body=b""):
+    """Le richieste /nexus/agents… di telefono e orologio → (codice HTTP, risposta JSON).
+    La usano il gateway di NEXUS e il proxy della API key (PC senza NEXUS). body = byte del POST."""
+    path = path.rstrip("/")
+    try:
+        if method == "GET":
+            if path == "/nexus/agents":
+                return 200, {"ok": True, "agents": available(), "jobs": m.list(), "seq": m.seq,
+                             "policy": (cfg or {}).get("agents_policy", "edits")}
+            if path == "/nexus/agents/wait":
+                return 200, {"ok": True, **m.wait(int(query.get("since") or 0), float(query.get("timeout") or 25))}
+            if path == "/nexus/agents/job":
+                job = m.get(query.get("id", ""))
+                if not job:
+                    return 404, {"ok": False, "error": "lavoro non trovato"}
+                return 200, {"ok": True, "job": job.public(full=True)}
+            if path == "/nexus/agents/projects":
+                return 200, {"ok": True, "projects": projects()[:60]}
+            return 404, {"ok": False, "error": "non c'è"}
+        try:
+            req = json.loads(body or b"{}")
+        except ValueError:
+            req = {}
+        src = str(req.get("from") or "phone")[:10]
+        if path == "/nexus/agents/start":
+            job = m.start(req.get("agent", ""), req.get("folder", ""), req.get("task", ""), src)
+        elif path == "/nexus/agents/send":
+            job = m.send(req.get("id", ""), req.get("text", ""), src)
+        elif path == "/nexus/agents/answer":
+            job = m.answer(req.get("id", ""), req.get("choice", "no"), source="voice" if req.get("voice") else "button",
+                           perm_id=req.get("perm") or None)
+        elif path == "/nexus/agents/stop":
+            job = m.stop(req.get("id", ""))
+        else:
+            return 404, {"ok": False, "error": "non c'è"}
+        return 200, {"ok": True, "job": job.public()}
+    except (ValueError, PermissionError) as e:
+        return 400, {"ok": False, "error": str(e)[:400]}
+    except Exception as e:
+        return 500, {"ok": False, "error": str(e)[:400]}
+
+
 def _version():
     try:
         from . import __version__

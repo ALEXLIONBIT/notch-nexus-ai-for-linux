@@ -50,6 +50,15 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.nexus.assistant.core.Core
+import kotlinx.coroutines.launch
+import dev.nexus.assistant.core.Media
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 
 /** Sottotitoli karaoke: le parole si accendono mentre NEXUS le dice. */
 @Composable
@@ -80,7 +89,7 @@ fun Chips(options: List<String>, labels: List<String> = options, current: String
 
 fun chipColor() = if (Look.theme.dark) Color(0xFF2A2F36) else Color(0xFFEEF1F4)
 
-/** Barra in basso: microfono/stop + scrivi un comando. */
+/** Barra in basso: microfono/stop + allega (foto, video, canzoni) + scrivi un comando. */
 @Composable
 fun AskBar(modifier: Modifier = Modifier) {
     // il microfono senza permesso: lo chiede e poi ascolta
@@ -90,23 +99,110 @@ fun AskBar(modifier: Modifier = Modifier) {
     }
     androidx.compose.runtime.LaunchedEffect(Core.micAsk) { if (Core.micAsk > 0) micPerm.launch(android.Manifest.permission.RECORD_AUDIO) }
     val th = Look.theme
+    val ctx = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
+    var menu by remember { mutableStateOf(false) }
     val busy = Core.state != "idle" && Core.state != "error"
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(if (th.dark) Color(0xFF22262C) else Color.White)
-        .padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(if (busy) Icons.Filled.Stop else Icons.Filled.Mic, contentDescription = if (busy) tr("Ferma") else tr("Parla"),
-            tint = Color.White, modifier = Modifier.size(48.dp).clip(CircleShape)
-                .background(if (busy) Color(0xFFD9364B) else if (th.dark) Color(0xFF3A404A) else Color(0xFF1F242B))
-                .clickable { if (busy) Core.stopAll() else Core.listen() }.padding(12.dp))
-        TextField(text, { text = it }, placeholder = { Text(tr("Chiedi qualcosa…"), color = th.inkSoft) },
-            singleLine = true, modifier = Modifier.weight(1f).height(54.dp),
-            colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-                focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                focusedTextColor = th.ink, unfocusedTextColor = th.ink, cursorColor = Look.led),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { if (text.isNotBlank()) { Core.ask(text.trim()); text = "" } }))
-        if (text.isNotBlank()) Icon(Icons.AutoMirrored.Filled.Send, tr("Invia"), tint = Color(0xFF0B1015),
-            modifier = Modifier.size(44.dp).clip(CircleShape).background(Look.led).clickable { Core.ask(text.trim()); text = "" }.padding(11.dp))
+    val attach: (List<android.net.Uri>) -> Unit = { uris ->
+        if (uris.isNotEmpty()) scope.launch { Media.add(ctx, uris)?.let { Core.detail = it } }
+    }
+    val pickVisual = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(12)) { attach(it) }
+    val pickFiles = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { attach(it) }
+    val send = { if (text.isNotBlank() || Media.pending.isNotEmpty()) { Core.ask(text.trim()); text = "" } }
+    Column(modifier.fillMaxWidth()) {
+        if (Media.pending.isNotEmpty()) PendingRow(Modifier.padding(bottom = 6.dp))
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(if (th.dark) Color(0xFF22262C) else Color.White)
+            .padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (busy) Icons.Filled.Stop else Icons.Filled.Mic, contentDescription = if (busy) tr("Ferma") else tr("Parla"),
+                tint = Color.White, modifier = Modifier.size(48.dp).clip(CircleShape)
+                    .background(if (busy) Color(0xFFD9364B) else if (th.dark) Color(0xFF3A404A) else Color(0xFF1F242B))
+                    .clickable { if (busy) Core.stopAll() else Core.listen() }.padding(12.dp))
+            Box {
+                Icon(Icons.Filled.Add, tr("Allega foto, video o canzoni"), tint = th.ink,
+                    modifier = Modifier.padding(start = 4.dp).size(40.dp).clip(CircleShape).clickable { menu = true }.padding(8.dp))
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem(text = { Text(tr("Foto e video")) }, onClick = {
+                        menu = false
+                        pickVisual.launch(androidx.activity.result.PickVisualMediaRequest(
+                            androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                    })
+                    DropdownMenuItem(text = { Text(tr("Canzone o audio")) }, onClick = { menu = false; pickFiles.launch(arrayOf("audio/*")) })
+                    DropdownMenuItem(text = { Text(tr("Dai file")) }, onClick = {
+                        menu = false; pickFiles.launch(arrayOf("image/*", "video/*", "audio/*"))
+                    })
+                }
+            }
+            TextField(text, { text = it }, placeholder = { Text(if (Media.pending.isEmpty()) tr("Chiedi qualcosa…") else tr("Cosa ci faccio?"), color = th.inkSoft) },
+                singleLine = true, modifier = Modifier.weight(1f).height(54.dp),
+                colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                    focusedTextColor = th.ink, unfocusedTextColor = th.ink, cursorColor = Look.led),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { send() }))
+            if (text.isNotBlank() || Media.pending.isNotEmpty()) Icon(Icons.AutoMirrored.Filled.Send, tr("Invia"), tint = Color(0xFF0B1015),
+                modifier = Modifier.size(44.dp).clip(CircleShape).background(Look.led).clickable { send() }.padding(11.dp))
+        }
+    }
+}
+
+/** Allegati scelti e non ancora mandati: miniatura, nome, ✕ per toglierli. */
+@Composable
+private fun PendingRow(modifier: Modifier = Modifier) {
+    val th = Look.theme
+    Row(modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Media.pending.toList().forEach { it ->
+            Row(Modifier.clip(RoundedCornerShape(14.dp)).background(chipColor()).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Thumb(it.path, Modifier.size(40.dp))
+                Column(Modifier.padding(horizontal = 8.dp).widthIn(max = 150.dp)) {
+                    Text(it.name, color = th.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(it.info, color = th.inkSoft, fontSize = 11.sp, maxLines = 1)
+                }
+                Text("✕", color = th.inkSoft, fontSize = 14.sp, modifier = Modifier.clip(CircleShape).clickable { Media.drop(it) }.padding(6.dp))
+            }
+        }
+    }
+}
+
+/** Miniatura di una foto o di un video (▶), o un'icona per l'audio. Si prepara in sottofondo per non bloccare la chat. */
+@Composable
+fun Thumb(path: String, modifier: Modifier = Modifier) {
+    val kind = Media.kindOf(path)
+    val bmp by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, path) {
+        if (kind == "image" || kind == "video") value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { Media.jpeg(File(path), 320).let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }.getOrNull()
+        }
+    }
+    Box(modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFF11161C)), contentAlignment = Alignment.Center) {
+        bmp?.let { Image(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
+        when {
+            kind == "video" -> Text("▶", color = Color.White, fontSize = 12.sp, modifier = Modifier.clip(CircleShape).background(Color(0x99000000)).padding(horizontal = 6.dp, vertical = 2.dp))
+            kind == "audio" -> Text("🎵", fontSize = 18.sp)
+            bmp == null -> Text("📄", fontSize = 18.sp)
+        }
+    }
+}
+
+/** File in una riga della chat (allegati mandati o risultati): tocca per aprirli con l'app giusta. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun FilesRow(files: List<String>, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val th = Look.theme
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        files.filter { File(it).isFile }.forEach { p ->
+            val open = Modifier.clickable { runCatching { Media.open(ctx, p) } }
+            if (Media.kindOf(p) == "audio" || Media.kindOf(p) == "file")
+                Row(Modifier.clip(RoundedCornerShape(50)).background(chipColor()).then(open).padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (Media.kindOf(p) == "audio") "🎵 " else "📄 ", fontSize = 14.sp)
+                    Text(File(p).name.substringAfter('_'), color = th.ink, fontSize = 13.sp, maxLines = 1, modifier = Modifier.widthIn(max = 200.dp))
+                }
+            else Thumb(p, Modifier.size(92.dp).then(open))
+        }
     }
 }
 

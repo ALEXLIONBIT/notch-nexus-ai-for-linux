@@ -207,6 +207,7 @@ class MainActivity : ComponentActivity() {
                                 .background(if (line.fromUser) Look.led else chipColor()).padding(horizontal = 14.dp, vertical = 10.dp))
                         line.image?.let { GeneratedImage(it, Modifier.padding(top = 6.dp).fillMaxWidth(.8f)) }
                         line.video?.let { GeneratedVideo(it, Modifier.padding(top = 6.dp).fillMaxWidth(.8f)) }
+                        if (line.files.isNotEmpty()) FilesRow(line.files, Modifier.padding(top = 6.dp))
                     }
                 }
             }

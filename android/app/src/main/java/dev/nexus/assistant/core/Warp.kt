@@ -43,28 +43,8 @@ object Warp {
     var searching by mutableStateOf(false)
     var found by mutableStateOf<List<Pc>>(emptyList())      // i PC che hanno risposto (con il loro nome in Tailscale)
 
-    /** Indirizzi di casa: rete Tailscale, rete locale o nome senza dominio (non i servizi cloud come OpenAI). */
-    private fun homeHost(url: String): Boolean {
-        val h = runCatching { java.net.URI(url.trim()).host }.getOrNull()?.lowercase() ?: return false
-        if (h == "127.0.0.1" || h == "localhost") return false
-        if (Ts.isTailnet(h) || !h.contains('.') || h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".home")) return true
-        val p = h.split(".").mapNotNull { it.toIntOrNull() }
-        return p.size == 4 && (p[0] == 10 || (p[0] == 172 && p[1] in 16..31) || (p[0] == 192 && p[1] == 168))
-    }
-
-    private fun base(u: String) = u.trim().trimEnd('/').removeSuffix("/v1")
-
-    /** Dove potrebbe esserci un tuo PC: i cervelli a casa o in Tailscale (Ollama o compatibili OpenAI, anche con la API key
-     *  del PC) e i server di immagini e video. NEXUS (o il proxy della chiave) risponde all'indirizzo senza /v1. */
-    private fun candidates(): List<Pc> {
-        val out = Prefs.providers.filter { it.baseUrl.isNotBlank() && !LocalOllama.isLocal(it) && homeHost(it.baseUrl) }
-            .map { Pc(it.id, it.name.ifBlank { it.baseUrl }, base(it.baseUrl), it.apiKey) }.toMutableList()
-        if (Prefs.vidUrl.isNotBlank() && homeHost(Prefs.vidUrl))
-            out += Pc("url:" + base(Prefs.vidUrl), base(Prefs.vidUrl), base(Prefs.vidUrl), Prefs.vidKey.ifBlank { Images.brainFor(Prefs.vidUrl)?.apiKey ?: "" })
-        if (Prefs.imageUrl.isNotBlank() && homeHost(Prefs.imageUrl))
-            out += Pc("url:" + base(Prefs.imageUrl), base(Prefs.imageUrl), base(Prefs.imageUrl), Images.brainFor(Prefs.imageUrl)?.apiKey ?: "")
-        return out.distinctBy { it.url }
-    }
+    /** Dove potrebbe esserci un tuo PC (vedi Home): i cervelli a casa o in Tailscale e i server di immagini e video. */
+    private fun candidates(): List<Pc> = Home.candidates().map { Pc(it.id, it.name, it.url, it.key) }
 
     fun pcs(): List<Pc> = found
 

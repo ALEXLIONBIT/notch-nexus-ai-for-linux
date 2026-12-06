@@ -6,6 +6,7 @@ sounddevice
 numpy
 psutil
 pillow
+imageio-ffmpeg         # ffmpeg per montaggi e modifiche di foto/video (media.py)
 evdev; sys_platform == "linux"
 openai
 # solo Windows

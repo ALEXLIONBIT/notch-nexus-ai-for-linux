@@ -28,7 +28,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-data class ChatLine(val fromUser: Boolean, val text: String, val image: String? = null, val video: String? = null)
+/** Una riga della chat. files = allegati dell'utente o risultati di NEXUS (foto, video, audio) da mostrare sotto il testo. */
+data class ChatLine(val fromUser: Boolean, val text: String, val image: String? = null, val video: String? = null,
+                    val files: List<String> = emptyList())
 
 /** Stato condiviso + cervello + voce. Vive per tutta l'app (anche se la finestra assistente si chiude). */
 object Core {
@@ -48,6 +50,8 @@ object Core {
     val chat = mutableStateListOf<ChatLine>()
     var hideRequest by mutableIntStateOf(0)
     var lastImage by mutableStateOf<String?>(null)
+    private var lastVideo: String? = null                 // video fatto in questo giro (montaggio, modifica)
+    private val lastFiles = mutableListOf<String>()       // altri risultati (audio…)
     var confirmText by mutableStateOf("")
     private var confirmWait: kotlinx.coroutines.CompletableDeferred<Boolean>? = null
 
@@ -357,6 +361,11 @@ Usa i tool per agire DAVVERO sul telefono invece di spiegare come fare. Non risp
 - Modalità: set_mode('auto') per non chiedere conferme, set_mode('manuale') per chiederle.
 - Immagini: generate_image con un prompt dettagliato IN INGLESE (soggetto, stile, luce, inquadratura).
 - Video: generate_video con un prompt IN INGLESE che finisce con "Sound: ..." e i secondi chiesti (anche 40-60 s): si crea in sottofondo.
+  Da una foto della chat: start_image = da dove parte, end_image = dove finisce.
+  Un video della chat da TRASFORMARE con l'AI ("fallo in stile cartone", "mettici la neve"): generate_video con video = il suo id.
+- Allegati: l'utente può mandarti foto, video e canzoni (nel messaggio trovi i loro id: a1, a2…). make_montage li monta a ritmo
+  di musica ("montalo"), edit_media taglia, velocizza, cambia formato, colori, scritte, musica, fa GIF o estrae l'audio,
+  edit_image cambia una foto con l'AI, look_file guarda una foto. I risultati hanno id r1, r2… e si possono modificare ancora.
 - Messaggi e chiamate: send_sms, whatsapp, dial (prepari tu, l'utente preme invia/chiama).
 - Dentro le app: read_screen per sapere cosa c'è, poi tap_text o tap, type_text, scroll, system_button. Controlla con read_screen dopo.
 NON chiudere con domande di cortesia. Fai una domanda solo se ti manca un'informazione indispensabile.
@@ -370,19 +379,24 @@ Non dire mai di aver fatto qualcosa se non hai chiamato il tool.${if (Prefs.pers
         return parts.joinToString(" ")
     }
 
-    fun ask(text: String) {
+    fun ask(text0: String) {
         job?.cancel(); cancelled = false
         beginTurn()
+        // allegati scelti con il +: diventano a1, a2… di questa chat e il cervello li trova elencati nel messaggio
+        val items = Media.take(app, chatId)
+        val text = text0.ifBlank { if (items.isNotEmpty()) tr("Ecco i file.") else text0 }
         if (chatTitle.isBlank()) chatTitle = Chats.title(text)
-        quickCommand(text)?.let { r -> chat.add(ChatLine(true, text)); chat.add(ChatLine(false, r)); reply = r; transcript = text; persist(); speak(r); return }
-        transcript = text; reply = ""; steps.clear(); happy = false; lastImage = null
-        chat.add(ChatLine(true, text))
+        if (items.isEmpty()) quickCommand(text)?.let { r -> chat.add(ChatLine(true, text)); chat.add(ChatLine(false, r)); reply = r; transcript = text; persist(); speak(r); return }
+        transcript = text; reply = ""; steps.clear(); happy = false; lastImage = null; lastVideo = null; lastFiles.clear()
+        chat.add(ChatLine(true, text, files = items.map { it.path }))
+        val forBrain = if (items.isEmpty()) text else text + "\n[Allegati: " +
+            items.joinToString("; ") { "${it.id} = ${it.info}, \"${it.name}\"" } + ". Nei tool usa questi id; per guardare una foto usa look_file.]"
         state = "thinking"; detail = tr("Ci penso")
         job = scope.launch {
-            val r = try { runAgent(text) } catch (e: kotlinx.coroutines.CancellationException) { return@launch }
+            val r = try { runAgent(forBrain) } catch (e: kotlinx.coroutines.CancellationException) { return@launch }
                     catch (e: Exception) { state = "error"; tr("Non riesco a parlare con il cervello: {}", e.message?.take(120)) }
             reply = r
-            chat.add(ChatLine(false, r, lastImage))
+            chat.add(ChatLine(false, r, lastImage, lastVideo, lastFiles.toList()))
             persist()
             happy = state != "error"
             scope.launch { delay(2500); happy = false }
@@ -406,7 +420,8 @@ Non dire mai di aver fatto qualcosa se non hai chiamato il tool.${if (Prefs.pers
         var p = Prefs.active() ?: return tr("Prima aggiungi un cervello: apri NEXUS, scheda Cervello.")
         lastTurn = System.currentTimeMillis()
         val tools = Tools(app, onStep = { s -> scope.launch { steps.add(s); state = "acting"; detail = s } },
-            hideUi = { scope.launch { hideRequest++ } }, onImage = { path -> lastImage = path }, confirm = { q -> confirm(q) })
+            hideUi = { scope.launch { hideRequest++ } }, onImage = { path -> lastImage = path }, confirm = { q -> confirm(q) },
+            onMedia = { path -> if (Media.kindOf(path) == "video") lastVideo = path else lastFiles.add(path) })
         val msgs = mutableListOf(Msg("system", systemPrompt())).apply { addAll(history); add(Msg("user", text)) }
         val seen = HashMap<String, Int>()
         var reply = ""
@@ -439,7 +454,7 @@ Non dire mai di aver fatto qualcosa se non hai chiamato il tool.${if (Prefs.pers
                 }
                 val res = tools.call(c.name, c.args)
                 msgs.add(Msg("tool", res.text, toolCallId = c.id, name = c.name))
-                if (res.imageB64 != null) msgs.add(Msg("user", "Ecco lo screenshot attuale.", imageB64 = res.imageB64))
+                if (res.imageB64 != null) msgs.add(Msg("user", if (c.name == "look_screen") "Ecco lo screenshot attuale." else "Ecco l'immagine.", imageB64 = res.imageB64))
             }
         }
         if (!finished) {

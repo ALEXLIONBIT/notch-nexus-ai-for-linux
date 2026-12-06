@@ -21,7 +21,7 @@ PRESETS = {
 VIDEO_WORDS = re.compile(r"ltx|sora|veo|wan2|wan-|kling|video|hunyuan|mochi|seedance|hailuo|cogvideo", re.I)
 # le opzioni in più che capisce solo un server NEXUS (vedi opencode-api-proxy / GUIDA LTX)
 EXTRA = ("parts", "seed", "transition", "fade", "title", "speed", "audio", "narration", "voice", "subtitles",
-         "upscale", "upscaler", "format")
+         "upscale", "upscaler", "format", "strength", "src_audio")
 
 
 def is_openai(url):
@@ -74,15 +74,19 @@ def _openai_fit(seconds, w, h):
     return secs, ("720x1280" if h > w else "1280x720")
 
 
-def create(url, key, model, prompt, seconds=5, width=1024, height=576, image=None, **opts):
-    """Avvia il video e ritorna l'oggetto del lavoro ({"id", "status", ...}). image: byte di un'immagine di partenza."""
+def create(url, key, model, prompt, seconds=5, width=1024, height=576, image=None, end_image=None, video=None, **opts):
+    """Avvia il video e ritorna l'oggetto del lavoro ({"id", "status", ...}). image: byte dell'immagine di partenza,
+    end_image: byte dell'ultimo fotogramma, video: byte di un video da ridisegnare (video-to-video, con "strength";
+    senza "seconds" lo usa tutto). end_image e video li capisce un server NEXUS con LTX; Sora no."""
     base = _base(url)
     model = (model or "").strip() or default_model(url)
     if is_openai(url):
         secs, size = _openai_fit(float(seconds), width, height)
         fields = {"model": model, "prompt": prompt, "seconds": str(secs), "size": size}
     else:
-        fields = {"model": model, "prompt": prompt, "seconds": f"{float(seconds):g}", "size": f"{width}x{height}"}
+        fields = {"model": model, "prompt": prompt, "size": f"{width}x{height}"}
+        if seconds:
+            fields["seconds"] = f"{float(seconds):g}"
         for k in EXTRA:
             v = opts.get(k)
             if v in (None, "", [], False):
@@ -92,6 +96,11 @@ def create(url, key, model, prompt, seconds=5, width=1024, height=576, image=Non
     if image:
         ext, ctype = ("jpg", "image/jpeg") if image[:3] == b"\xff\xd8\xff" else ("png", "image/png")
         files["input_reference"] = (f"start.{ext}", image, ctype)
+    if end_image and not is_openai(url):
+        ext, ctype = ("jpg", "image/jpeg") if end_image[:3] == b"\xff\xd8\xff" else ("png", "image/png")
+        files["end_reference"] = (f"end.{ext}", end_image, ctype)
+    if video and not is_openai(url):
+        files["video_reference"] = ("source.mp4", video, "video/mp4")
     body, ctype = _multipart(fields, files)
     with _req("POST", base + "/videos", key, body, {"Content-Type": ctype}, timeout=120) as r:
         return json.loads(r.read())

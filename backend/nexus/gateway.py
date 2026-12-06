@@ -10,6 +10,8 @@ Esposta solo ai tuoi dispositivi con:  tailscale serve --bg --tcp 11434 tcp://lo
     GET  /nexus/agents                lavori + agenti disponibili     GET /nexus/agents/wait?since=N  attesa lunga
     GET  /nexus/agents/job?id=c1      dettaglio con registro          GET /nexus/agents/projects      progetti
     POST /nexus/agents/start {agent, folder, task, from}   /send {id, text}   /answer {id, perm, choice}   /stop {id}
+- /nexus/media…            → montaggi a ritmo e modifiche di foto/video/audio chiesti dal telefono (vedi media.py)
+- /v1/images/edits         → modifica una foto con l'AI (Z-Image sul PC o il servizio di Personalizza → Immagini)
 - tutto il resto           → inoltrato a Ollama, ma in coda se la GPU sta facendo un'immagine
 """
 import base64
@@ -18,11 +20,29 @@ import json
 import threading
 import time
 import urllib.parse
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import gpu, imagegen
 
 SIZES = {"1024x1024": (1024, 1024), "768x1024": (768, 1024), "1024x768": (1024, 768), "512x512": (512, 512)}
+_MEDIA_LOCK = threading.Lock()
+
+
+def parse_multipart(ctype, body):
+    """multipart/form-data → (campi testo, file in byte)."""
+    from email import policy
+    from email.parser import BytesParser
+    msg = BytesParser(policy=policy.HTTP).parsebytes(b"Content-Type: " + ctype.encode() + b"\r\n\r\n" + (body or b""))
+    fields, files = {}, {}
+    for part in msg.iter_parts():
+        name = part.get_param("name", header="content-disposition")
+        data = part.get_payload(decode=True) or b""
+        if part.get_filename() is not None:
+            files[name] = data
+        else:
+            fields[name] = data.decode(errors="replace")
+    return fields, files
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -35,9 +55,50 @@ class Handler(BaseHTTPRequestHandler):
     warp_cb = None           # (on, self) -> dict: accende/spegne WARP per l'exit node (dal telefono, senza password)
     warp_info_cb = None      # () -> dict: lo stato di WARP su questo PC
     warp_peers_cb = None     # () -> {"items": [...]}: gli altri PC con NEXUS raggiungibili senza chiave
+    media_jobs = None        # media.Jobs: montaggi e modifiche chiesti dal telefono (si crea al primo uso)
 
     def log_message(self, *a):
         pass
+
+    def _media(self):
+        from . import media
+        with _MEDIA_LOCK:
+            if Handler.media_jobs is None:
+                from .config import CACHE
+                Handler.media_jobs = media.Jobs(CACHE / "media")
+        return media.serve(self, Handler.media_jobs)
+
+    def do_DELETE(self):
+        if self.path.startswith("/nexus/media"):
+            return self._media()
+        self._send(404, {"error": "non c'è"})
+
+    def _image_edit(self):
+        """Modifica una foto (multipart: image, prompt, strength) come /v1/images/edits di OpenAI."""
+        from .config import CACHE
+        tmp = None
+        try:
+            fields, files = parse_multipart(self.headers.get("Content-Type", ""), self._body())
+            img = files.get("image") or files.get("image[]")
+            if not img or not fields.get("prompt"):
+                return self._send(400, {"error": {"message": "servono image e prompt"}})
+            ext = ".jpg" if img[:3] == b"\xff\xd8\xff" else ".webp" if img[8:12] == b"WEBP" else ".png"
+            CACHE.mkdir(parents=True, exist_ok=True)
+            tmp = CACHE / f"foto-da-modificare-{uuid.uuid4().hex[:8]}{ext}"
+            tmp.write_bytes(img)
+            try:
+                strength = float(fields.get("strength") or 0.6)
+            except ValueError:
+                strength = 0.6
+            path = imagegen.edit(tmp, fields["prompt"], strength=strength, cfg=Handler.cfg)
+            if Handler.on_image:
+                Handler.on_image(fields["prompt"], str(path))
+            self._send(200, {"created": int(time.time()), "data": [{"b64_json": base64.b64encode(path.read_bytes()).decode()}]})
+        except Exception as e:
+            self._send(500, {"error": {"message": str(e)[:300]}})
+        finally:
+            if tmp:
+                tmp.unlink(missing_ok=True)
 
     def _send(self, code, body, ctype="application/json"):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
@@ -54,8 +115,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path.startswith("/nexus/agents"):
             return self._agents("POST")
+        if self.path.startswith("/nexus/media"):
+            return self._media()
         if self.path.rstrip("/").endswith("/images/generations"):
             return self._image()
+        if self.path.rstrip("/").endswith("/images/edits"):
+            return self._image_edit()
         if self.path.rstrip("/") == "/nexus/warp":
             if not Handler.warp_cb:
                 return self._send(503, {"ok": False, "error": "NEXUS si sta avviando"})
@@ -80,6 +145,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/nexus/agents"):
             return self._agents("GET")
+        if self.path.startswith("/nexus/media"):
+            return self._media()
         if self.path.rstrip("/") in ("/nexus/warp", "/nexus/warp/peers"):
             cb = Handler.warp_info_cb if self.path.rstrip("/") == "/nexus/warp" else Handler.warp_peers_cb
             if not cb:
@@ -106,44 +173,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, {"ok": False, "error": "Sul PC gli agenti da telefono sono spenti (Personalizza → Agenti)"})
         from . import agents as A
         u = urllib.parse.urlsplit(self.path)
-        path = u.path.rstrip("/")
-        q = dict(urllib.parse.parse_qsl(u.query))
-        try:
-            if method == "GET":
-                if path == "/nexus/agents":
-                    return self._send(200, {"ok": True, "agents": A.available(), "jobs": m.list(), "seq": m.seq,
-                                            "policy": (Handler.cfg or {}).get("agents_policy", "edits")})
-                if path == "/nexus/agents/wait":
-                    return self._send(200, {"ok": True, **m.wait(int(q.get("since") or 0), float(q.get("timeout") or 25))})
-                if path == "/nexus/agents/job":
-                    job = m.get(q.get("id", ""))
-                    if not job:
-                        return self._send(404, {"ok": False, "error": "lavoro non trovato"})
-                    return self._send(200, {"ok": True, "job": job.public(full=True)})
-                if path == "/nexus/agents/projects":
-                    return self._send(200, {"ok": True, "projects": A.projects()[:60]})
-                return self._send(404, {"ok": False, "error": "non c'è"})
-            try:
-                body = json.loads(self._body() or b"{}")
-            except ValueError:
-                body = {}
-            src = str(body.get("from") or "phone")[:10]
-            if path == "/nexus/agents/start":
-                job = m.start(body.get("agent", ""), body.get("folder", ""), body.get("task", ""), src)
-            elif path == "/nexus/agents/send":
-                job = m.send(body.get("id", ""), body.get("text", ""), src)
-            elif path == "/nexus/agents/answer":
-                job = m.answer(body.get("id", ""), body.get("choice", "no"), source="voice" if body.get("voice") else "button",
-                               perm_id=body.get("perm") or None)
-            elif path == "/nexus/agents/stop":
-                job = m.stop(body.get("id", ""))
-            else:
-                return self._send(404, {"ok": False, "error": "non c'è"})
-            return self._send(200, {"ok": True, "job": job.public()})
-        except (ValueError, PermissionError) as e:
-            return self._send(400, {"ok": False, "error": str(e)[:400]})
-        except Exception as e:
-            return self._send(500, {"ok": False, "error": str(e)[:400]})
+        code, obj = A.handle(m, Handler.cfg, method, u.path, dict(urllib.parse.parse_qsl(u.query)),
+                             self._body() if method == "POST" else b"")
+        return self._send(code, obj)
 
     def _image(self):
         try:

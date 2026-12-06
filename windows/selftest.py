@@ -391,10 +391,18 @@ def main():
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         try:
             url = f"http://127.0.0.1:{srv.server_port}/v1"
-            job = videoapi.create(url, "k", "", "a fox. Sound: wind", 40, 1024, 576, b"\x89PNG", upscale="1080p", fade=True)
+            job = videoapi.create(url, "k", "", "a fox. Sound: wind", 40, 1024, 576, b"\x89PNG", b"\xff\xd8\xff\xe0",
+                                  upscale="1080p", fade=True)
             assert job["id"] == "video_1" and seen["auth"] == "Bearer k", seen
             b = seen["body"]
             assert b'name="seconds"\r\n\r\n40\r\n' in b and b'name="upscale"\r\n\r\n1080p' in b and b'input_reference' in b, b[:300]
+            assert b'name="end_reference"; filename="end.jpg"' in b, "manca l'ultimo fotogramma"
+            # video da ridisegnare con l'AI: il video va come video_reference, senza secondi = tutto il video
+            videoapi.create(url, "k", "", "the same, as a cartoon", None, 1024, 576, video=b"\x00\x00\x00\x18ftypmp42",
+                            strength=0.87, src_audio="keep")
+            b = seen["body"]
+            assert b'name="video_reference"; filename="source.mp4"' in b and b'name="strength"\r\n\r\n0.87' in b, b[:400]
+            assert b'name="seconds"' not in b and b'name="src_audio"\r\n\r\nkeep' in b, b[:400]
             assert videoapi.wait(url, "k", "video_1", poll=0.01)["status"] == "completed"
             dest = Path(tempfile.mkdtemp()) / "v.mp4"
             assert videoapi.download(url, "k", "video_1", dest).read_bytes() == b"mp4!"
@@ -404,6 +412,45 @@ def main():
         finally:
             srv.shutdown()
         return "crea, stato, scarica, modelli e scelte ok"
+
+    @check("media")
+    def _():
+        # montaggio a ritmo e modifiche: clip e canzone finte fatte con ffmpeg, poi il giro del telefono via gateway
+        import subprocess, tempfile, threading, urllib.request
+        from nexus import media, gateway
+        ff = media.ffmpeg()
+        d = Path(tempfile.mkdtemp())
+        clip, song = d / "clip.mp4", d / "song.wav"
+        subprocess.run([ff, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=30:d=4", "-pix_fmt", "yuv420p",
+                        str(clip)], check=True, timeout=120)
+        subprocess.run([ff, "-v", "error", "-y", "-f", "lavfi", "-i",
+                        "aevalsrc='sin(2*PI*60*t)*exp(-12*mod(t\\,0.5))':s=22050:d=10", str(song)], check=True, timeout=60)
+        mu = media.analyze_music(song)
+        assert 100 <= mu["tempo"] <= 140, mu["tempo"]
+        out = media.montage([clip], music=song, out=d / "m.mp4", opts={"seconds": 4, "style": "veloce"})
+        info = media.probe(out)
+        assert abs(info["duration"] - 4) < 0.5 and info["audio"], info
+        gif = media.edit([clip], out=d / "e.gif", opts={"start": 1, "end": 2, "output": "gif", "text": "ciao"})
+        assert gif.stat().st_size > 1000, gif
+        srv = gateway.ThreadingHTTPServer(("127.0.0.1", 0), gateway.Handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            base = f"http://127.0.0.1:{srv.server_port}/nexus/media"
+            req = urllib.request.Request(base + "/upload?name=clip.mp4", data=clip.read_bytes(), method="POST")
+            tok = json.loads(urllib.request.urlopen(req, timeout=30).read())["file"]
+            req = urllib.request.Request(base, data=json.dumps({"kind": "edit", "files": [tok], "opts": {"output": "foto"}})
+                                         .encode(), method="POST", headers={"Content-Type": "application/json"})
+            jid = json.loads(urllib.request.urlopen(req, timeout=30).read())["job"]["id"]
+            for _ in range(120):
+                j = json.loads(urllib.request.urlopen(f"{base}/{jid}", timeout=10).read())["job"]
+                if j["status"] in ("done", "error"):
+                    break
+                time.sleep(0.5)
+            assert j["status"] == "done", j
+            assert urllib.request.urlopen(f"{base}/{jid}/content", timeout=30).read()[:3] == b"\xff\xd8\xff"
+        finally:
+            srv.shutdown()
+        return f"ffmpeg ok, {mu['tempo']:.0f} BPM, montaggio {info['duration']:.1f} s, gif, gateway ok"
 
     @check("warp")
     def _():

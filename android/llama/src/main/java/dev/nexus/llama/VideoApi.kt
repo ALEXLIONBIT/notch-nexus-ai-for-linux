@@ -4,6 +4,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
@@ -26,7 +27,7 @@ object VideoApi {
     )
     private val VIDEO_WORDS = Regex("(?i)ltx|sora|veo|wan2|wan-|kling|video|hunyuan|mochi|seedance|hailuo|cogvideo")
     private val EXTRA = listOf("seed", "transition", "fade", "title", "speed", "audio", "narration", "voice", "subtitles",
-        "upscale", "upscaler", "format")
+        "upscale", "upscaler", "format", "strength", "src_audio")
 
     data class Job(val id: String, val status: String, val progress: Int, val step: String, val seconds: String,
                    val size: String, val error: String)
@@ -54,17 +55,20 @@ object VideoApi {
     private fun job(j: JSONObject) = Job(j.optString("id"), j.optString("status"), j.optInt("progress"), j.optString("step"),
         j.optString("seconds"), j.optString("size"), j.optJSONObject("error")?.optString("message").orEmpty())
 
-    /** Avvia il video. image = byte di un'immagine di partenza (primo fotogramma); extra = opzioni del server NEXUS. */
+    /** Avvia il video. image = byte di un'immagine di partenza (primo fotogramma); extra = opzioni del server NEXUS;
+     *  endImage = byte dell'ultimo fotogramma (lo capisce il server NEXUS con LTX, Sora no). */
     fun create(http: OkHttpClient, url: String, key: String, model0: String, prompt: String, seconds: Double, w: Int, h: Int,
-               image: ByteArray? = null, parts: List<String> = emptyList(), extra: Map<String, Any?> = emptyMap()): Job {
+               image: ByteArray? = null, parts: List<String> = emptyList(), extra: Map<String, Any?> = emptyMap(),
+               endImage: ByteArray? = null, sourceVideo: File? = null): Job {
         val model = model0.trim().ifBlank { defaultModel(url) }
         val b = MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("model", model).addFormDataPart("prompt", prompt)
         if (isOpenAi(url)) {
             b.addFormDataPart("seconds", listOf(4, 8, 12).minBy { kotlin.math.abs(it - seconds) }.toString())
                 .addFormDataPart("size", if (h > w) "720x1280" else "1280x720")
         } else {
-            b.addFormDataPart("seconds", if (seconds % 1.0 == 0.0) seconds.toInt().toString() else seconds.toString())
-                .addFormDataPart("size", "${w}x$h")
+            // video da ridisegnare senza durata (seconds = 0): il server usa tutto il video (max 60 s)
+            if (seconds > 0) b.addFormDataPart("seconds", if (seconds % 1.0 == 0.0) seconds.toInt().toString() else seconds.toString())
+            b.addFormDataPart("size", "${w}x$h")
             parts.filter { it.isNotBlank() }.forEach { b.addFormDataPart("parts", it) }
             EXTRA.forEach { k ->
                 when (val v = extra[k]) {
@@ -79,6 +83,13 @@ object VideoApi {
             b.addFormDataPart("input_reference", if (jpg) "start.jpg" else "start.png",
                 image.toRequestBody((if (jpg) "image/jpeg" else "image/png").toMediaType()))
         }
+        if (endImage != null && !isOpenAi(url)) {
+            val jpg = endImage.size > 3 && endImage[0] == 0xFF.toByte() && endImage[1] == 0xD8.toByte()
+            b.addFormDataPart("end_reference", if (jpg) "end.jpg" else "end.png",
+                endImage.toRequestBody((if (jpg) "image/jpeg" else "image/png").toMediaType()))
+        }
+        if (sourceVideo != null && !isOpenAi(url))     // video-to-video: LTX ridisegna questo video seguendone il movimento
+            b.addFormDataPart("video_reference", "source.mp4", sourceVideo.asRequestBody("video/mp4".toMediaType()))
         return job(JSONObject(call(http, Request.Builder().url(base(url) + "/videos").post(b.build()), key)))
     }
 
