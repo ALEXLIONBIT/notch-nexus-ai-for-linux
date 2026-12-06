@@ -56,7 +56,9 @@ Item {
     property var tailscale: ({ installed: false, state: "", ip: "", name: "", text: "", error: "", working: false })
     // WARP per chi usa questo PC come exit node Tailscale (Personalizza → Tailscale)
     property var warp: ({ os: "", tailscale: false, name: "", exit: false, advertised: false, installed: false, ready: false,
-                          on: false, connected: false, warp: "", ip: "", loc: "", text: "", error: "", working: false })
+                          on: false, connected: false, self: false, warp: "", ip: "", loc: "", text: "", error: "", working: false })
+    // gli altri PC della rete dove si può accendere WARP (Personalizza → Tailscale → WARP → Dove)
+    property var warpPeers: ({ items: [], searching: false, working: "", error: "" })
     property bool connected: nexus.connected
     onConnectedChanged: if (connected) send("deps_get")
     property bool fullscreen: false
@@ -244,6 +246,7 @@ Item {
             case "tasks": store.tasks = d.list || []; store.curDesktop = d.current || 0; break
             case "tailscale": store.tailscale = d; break
             case "warp": store.warp = d; break
+            case "warp_peers": store.warpPeers = d; break
             case "perms": store.perms = d; break
             case "wake_voice": store.wakeVoice = d; break
             case "browser_mcp": store.browserMcp = d; break

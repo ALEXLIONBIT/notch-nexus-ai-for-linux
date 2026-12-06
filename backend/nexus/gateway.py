@@ -4,7 +4,8 @@ Esposta solo ai tuoi dispositivi con:  tailscale serve --bg --tcp 11434 tcp://lo
 - /v1/images/generations  → immagini con Z-Image-Turbo (API compatibile OpenAI)
 - /nexus/status            → versione di NEXUS e aggiornamenti attorno (Ollama, modelli, sistema) per il telefono
 - /nexus/deps_apply        → il telefono chiede di aggiornare i modelli di Ollama su questo PC
-- /nexus/warp {on}         → il telefono accende/spegne WARP per l'exit node (la prima volta si fa dal PC)
+- /nexus/warp {on, self}   → il telefono (o un altro PC) accende/spegne WARP per l'exit node; self = anche il PC
+                             (la prima volta si fa dal PC). GET /nexus/warp = stato, GET /nexus/warp/peers = altri PC
 - /nexus/agents…           → agenti di programmazione (Claude Code, Codex, Gemini, opencode) dal telefono/orologio:
     GET  /nexus/agents                lavori + agenti disponibili     GET /nexus/agents/wait?since=N  attesa lunga
     GET  /nexus/agents/job?id=c1      dettaglio con registro          GET /nexus/agents/projects      progetti
@@ -31,7 +32,9 @@ class Handler(BaseHTTPRequestHandler):
     apply_cb = None          # (id) -> None: aggiorna una voce (dal telefono solo "models")
     cfg = None               # impostazioni di NEXUS: servono per i modelli che girano su llama.cpp
     agents = None            # agents.Manager: gli agenti di programmazione
-    warp_cb = None           # (on) -> dict: accende/spegne WARP per l'exit node (dal telefono, senza password)
+    warp_cb = None           # (on, self) -> dict: accende/spegne WARP per l'exit node (dal telefono, senza password)
+    warp_info_cb = None      # () -> dict: lo stato di WARP su questo PC
+    warp_peers_cb = None     # () -> {"items": [...]}: gli altri PC con NEXUS raggiungibili senza chiave
 
     def log_message(self, *a):
         pass
@@ -57,8 +60,10 @@ class Handler(BaseHTTPRequestHandler):
             if not Handler.warp_cb:
                 return self._send(503, {"ok": False, "error": "NEXUS si sta avviando"})
             try:
-                on = bool(json.loads(self._body() or b"{}").get("on"))
-                return self._send(200, {"ok": True, **Handler.warp_cb(on)})
+                req = json.loads(self._body() or b"{}")
+                self_ = req.get("self")
+                st = Handler.warp_cb(bool(req.get("on")), None if self_ is None else bool(self_))
+                return self._send(200, {"ok": True, **st})
             except Exception as e:
                 return self._send(400, {"ok": False, "error": str(e)[:200]})
         if self.path.rstrip("/") == "/nexus/deps_apply":
@@ -75,6 +80,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/nexus/agents"):
             return self._agents("GET")
+        if self.path.rstrip("/") in ("/nexus/warp", "/nexus/warp/peers"):
+            cb = Handler.warp_info_cb if self.path.rstrip("/") == "/nexus/warp" else Handler.warp_peers_cb
+            if not cb:
+                return self._send(503, {"error": "NEXUS si sta avviando"})
+            try:
+                return self._send(200, cb())
+            except Exception as e:
+                return self._send(500, {"error": str(e)[:200]})
         if self.path.rstrip("/") == "/nexus/status":
             if not Handler.status_cb:
                 return self._send(404, {"error": "non disponibile"})

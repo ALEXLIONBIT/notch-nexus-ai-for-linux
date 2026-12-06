@@ -8,7 +8,9 @@ Linux: WARP gira in una "stanza di rete" tutta sua (network namespace "nexuswarp
 Ci entra SOLO il traffico che arriva da Tailscale per andare su internet: il PC e Tailscale stesso restano fuori
 (il client di WARP acceso sul PC blocca le connessioni dirette di Tailscale: tailscale/tailscale#15288).
 Se WARP non è collegato, quel traffico si ferma invece di uscire scoperto.
+"Anche il traffico di questo PC": ci entra anche quello che parte dal PC (Tailscale resta comunque fuori).
 La prima volta chiede la password (installa WARP e il servizio), poi si accende e spegne senza password.
+Si può accendere anche su un altro PC della rete (peers / remote_set, attraverso il suo NEXUS).
 
 Windows: il client ufficiale di WARP acceso su tutto il PC; se Tailscale smette di funzionare lo rispengo subito.
 """
@@ -18,6 +20,7 @@ import re
 import shutil
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -28,6 +31,7 @@ HELPER = "/usr/local/lib/nexus/nexus-warp"
 UNIT_FILE = "/etc/systemd/system/" + UNIT
 POLKIT_FILE = "/etc/polkit-1/rules.d/49-nexus-warp.rules"
 POLKIT_COPY = "/usr/local/lib/nexus/nexus-warp.rules"   # copia leggibile: rules.d è chiusa a chi non è root
+FLAGS = "/var/lib/nexus-warp"                             # cartella tua: "on" = acceso, "self" = anche il PC
 TRACE = "/run/nexus-warp/trace"
 TRACE_URL = "https://www.cloudflare.com/cdn-cgi/trace"
 
@@ -37,10 +41,11 @@ HELPER_SH = r'''#!/bin/sh
 # WARP gira nella stanza di rete "nexuswarp": ci entra solo il traffico che arriva da Tailscale (tailscale0)
 # per andare su internet. Il PC e Tailscale stesso restano fuori. Se WARP non è collegato quel traffico si ferma.
 # Lo usa il servizio nexus-warp:  up (prepara) | run (WARP) | connect (collega) | trace | down (rimette com'era)
-NS=nexuswarp; H=nxwarp0; N=nxwarp1; T=7781; PREF=5300
+NS=nexuswarp; H=nxwarp0; N=nxwarp1; T=7781; PREF=5300; SELF=5301
 H4=10.233.233.1; N4=10.233.233.2; NET4=10.233.233.0/30
 H6=fdc4:7761:7270::1; N6=fdc4:7761:7270::2
 STATE=/run/nexus-warp
+FLAGS=/var/lib/nexus-warp      # segnali lasciati da NEXUS: "on" (acceso anche dopo il riavvio), "self" (anche il PC)
 W="warp-cli --accept-tos"
 
 has() { command -v "$1" >/dev/null 2>&1; }
@@ -79,6 +84,9 @@ table inet nexuswarp {
     chain forward {
         type filter hook forward priority filter; policy accept;
         iifname "$N" oifname != "CloudflareWARP" drop
+        # il tunnel di WARP è più stretto (1280): pacchetti TCP più piccoli, così i siti non si bloccano a metà
+        oifname "CloudflareWARP" tcp flags & syn == syn tcp option maxseg size > 1220 tcp option maxseg size set 1220
+        iifname "CloudflareWARP" tcp flags & syn == syn tcp option maxseg size > 1220 tcp option maxseg size set 1220
     }
     chain post {
         type nat hook postrouting priority srcnat; policy accept;
@@ -88,13 +96,21 @@ table inet nexuswarp {
 EOF
     # sul PC: quello che arriva da Tailscale per internet va nella stanza (reti private e tailnet no)
     ip route replace default via $N4 dev $H table $T
-    for r in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 100.64.0.0/10 224.0.0.0/4; do
+    for r in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 100.64.0.0/10 224.0.0.0/4 255.255.255.255/32; do
         ip route replace throw $r table $T
     done
     ip rule add iif tailscale0 lookup $T pref $PREF
+    V6=0
     if ip -6 route replace default via $N6 dev $H table $T 2>/dev/null; then
         for r in fc00::/7 fe80::/10 ff00::/8; do ip -6 route replace throw $r table $T; done
         ip -6 rule add iif tailscale0 lookup $T pref $PREF
+        V6=1
+    fi
+    # "anche il traffico di questo PC": ci va anche quello che parte dal PC (iif lo). Tailscale resta fuori:
+    # i suoi pacchetti hanno il segno 0x80000 e le sue regole (5210-5250) vengono prima di queste
+    if [ -e "$FLAGS/self" ]; then
+        ip rule add iif lo lookup $T pref $SELF
+        [ $V6 = 1 ] && ip -6 rule add iif lo lookup $T pref $SELF
     fi
     # la stanza deve raggiungere Cloudflare e rispondere a Tailscale anche con ufw, docker o firewalld
     if has iptables; then
@@ -139,8 +155,10 @@ connect() {
 }
 
 down() {
-    while ip rule del pref $PREF 2>/dev/null; do :; done
-    while ip -6 rule del pref $PREF 2>/dev/null; do :; done
+    for p in $PREF $SELF; do
+        while ip rule del pref $p 2>/dev/null; do :; done
+        while ip -6 rule del pref $p 2>/dev/null; do :; done
+    done
     ip route flush table $T 2>/dev/null
     ip -6 route flush table $T 2>/dev/null
     del iptables filter FORWARD -i $H -j ACCEPT
@@ -173,6 +191,8 @@ Description=NEXUS: Cloudflare WARP per chi usa questo PC come exit node Tailscal
 After=network-online.target tailscaled.service
 Wants=network-online.target
 Conflicts=warp-svc.service
+# all'avvio del PC parte solo se l'avevi lasciato acceso (anche senza NEXUS aperto)
+ConditionPathExists=/var/lib/nexus-warp/on
 
 [Service]
 Type=simple
@@ -260,7 +280,20 @@ def ready():
     if IS_WIN:
         return bool(cli())
     return (bool(cli()) and _same(HELPER, HELPER_SH) and _same(UNIT_FILE, UNIT_TXT)
-            and _same(POLKIT_COPY, POLKIT_JS.replace("@USER@", _user())))
+            and _same(POLKIT_COPY, POLKIT_JS.replace("@USER@", _user())) and os.access(FLAGS, os.W_OK))
+
+
+def _flag(name, on):
+    """Lascia o toglie un segnale per il servizio (file vuoto nella cartella di NEXUS)."""
+    p = Path(FLAGS) / name
+    if on:
+        p.touch()
+    else:
+        p.unlink(missing_ok=True)
+
+
+def _self_on():
+    return IS_WIN or os.path.exists(os.path.join(FLAGS, "self"))
 
 
 def _tailscale():
@@ -304,7 +337,7 @@ def status():
     ts = _tailscale()
     st = {"os": "windows" if IS_WIN else "linux", "tailscale": ts["running"], "name": ts["name"], "exit": ts["exit"],
           "advertised": ts["advertised"], "installed": bool(cli()), "ready": ready(), "on": False, "connected": False,
-          "warp": "", "ip": "", "loc": ""}
+          "self": _self_on(), "warp": "", "ip": "", "loc": ""}
     if IS_WIN:
         st["on"] = st["connected"] = st["installed"] and _connected()
     elif os.path.exists(UNIT_FILE):
@@ -345,7 +378,7 @@ def _install_cmd():
                        "(pkg.cloudflareclient.com) e riprova")
 
 
-def _setup(step):
+def _setup(step, self_=False):
     """Prima volta (o script cambiato): installa WARP, lo script, il servizio e il permesso. Una sola password."""
     user = _user()
     if not user:
@@ -371,6 +404,10 @@ def _setup(step):
         f"install -Dm644 '{d}/unit' {UNIT_FILE}",
         f"install -Dm644 '{d}/polkit' {POLKIT_FILE}",
         f"install -Dm644 '{d}/polkit' {POLKIT_COPY}",
+        # la cartella dei segnali è tua: da qui in poi NEXUS li cambia senza password
+        f"install -d -o {user} -m 755 {FLAGS}",
+        f"install -o {user} -m 644 /dev/null {FLAGS}/on",
+        f"install -o {user} -m 644 /dev/null {FLAGS}/self" if self_ else f"rm -f {FLAGS}/self",
         # il WARP "normale" acceso sul PC romperebbe Tailscale: lo fa solo nexus-warp, nella sua stanza
         "systemctl disable --now warp-svc.service >/dev/null 2>&1 || true",
         "systemctl mask warp-svc.service >/dev/null 2>&1 || true",
@@ -405,21 +442,30 @@ def _unit(verb):
         raise RuntimeError("password non inserita" if r.returncode in (126, 127) else (r.stderr or "").strip()[-200:])
 
 
-def turn_on(step, interactive=True):
-    """Accende WARP per l'exit node. Ritorna (acceso, messaggio). interactive=False: dal telefono, niente password."""
+def turn_on(step, interactive=True, self_=None):
+    """Accende WARP per l'exit node. Ritorna (acceso, messaggio). interactive=False: dal telefono, niente password.
+    self_: anche il traffico di questo PC passa da WARP (None = come prima). Su Windows WARP copre sempre il PC."""
     if not _tailscale()["running"]:
         raise RuntimeError("prima collega Tailscale (Personalizza → Tailscale)")
     if IS_WIN:
         return _win_on(step, interactive)
+    want_self = _self_on() if self_ is None else bool(self_)
     if not ready():
         if not interactive:
             raise RuntimeError("la prima volta WARP si accende dal PC (Personalizza → Tailscale): chiede la password")
-        msg = _setup(step)
+        msg = _setup(step, want_self)
         if msg:
             return False, msg
     else:
-        step("Accendo WARP…")
-        _unit("start")
+        changed = want_self != _self_on()
+        _flag("on", True)
+        _flag("self", want_self)
+        if changed and _active() in ("active", "activating", "reloading"):
+            step("Cambio cosa passa da WARP…")
+            _unit("restart")
+        else:
+            step("Accendo WARP…")
+            _unit("start")
     _advertise(step)
     step("Collego WARP a Cloudflare…")
     for _ in range(45):
@@ -439,6 +485,8 @@ def turn_off():
     if IS_WIN:
         _warp("disconnect")
     elif os.path.exists(UNIT_FILE):
+        if os.access(FLAGS, os.W_OK):
+            _flag("on", False)                # resta spento anche dopo il riavvio del PC
         _unit("stop")
     return "WARP spento"
 
@@ -487,6 +535,7 @@ def sync(want):
             return
         if not ready():
             return
+        _flag("on", want)
         on = _active() in ("active", "activating", "reloading")
         if want and not on:
             _unit("start")
@@ -494,3 +543,83 @@ def sync(want):
             _unit("stop")
     except Exception as e:
         print("WARP:", e)
+
+
+# ---------- gli altri PC: WARP si può accendere anche su un altro PC della rete (Personalizza → Tailscale → Dove) ----------
+GATEWAY_PORT = 11434        # dove gli altri PC mettono NEXUS in Tailscale (tailscale serve --tcp 11434 → gateway)
+
+
+def _http(url, key="", body=None, timeout=4):
+    headers = {"User-Agent": "nexus-assistant", "Content-Type": "application/json"}
+    if key:
+        headers["Authorization"] = "Bearer " + key
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST" if data is not None else "GET")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))      # i PC sono in rete: niente proxy
+    try:
+        with opener.open(req, timeout=timeout) as r:
+            return json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read() or b"{}").get("error") or ""
+        except ValueError:
+            msg = ""
+        raise RuntimeError(msg or f"HTTP {e.code}") from None
+
+
+def peers(providers):
+    """Gli altri PC dove si può accendere WARP: i cervelli Ollama in rete (anche con la API key) e i PC della rete
+    Tailscale con NEXUS. Ritorna [{id, name, url, key, status}]; il nome è quello in Tailscale (niente doppioni)."""
+    import hashlib
+    from concurrent.futures import ThreadPoolExecutor
+    cands = []
+    for p in providers or []:
+        url = (p.get("base_url") or "").rstrip("/")
+        if p.get("kind") != "ollama" or not url or url.endswith("/v1") or any(h in url for h in ("127.0.0.1", "localhost")):
+            continue
+        cands.append((p.get("name") or url, url, p.get("api_key") or ""))
+    me = _tailscale()
+    from . import tailnet
+    exe = tailnet.cli()
+    if exe and me["running"]:
+        try:
+            s = json.loads(run([exe, "status", "--json"], capture_output=True, text=True, encoding="utf-8",
+                               timeout=10).stdout or "{}")
+            for peer in (s.get("Peer") or {}).values():
+                ips = [i for i in peer.get("TailscaleIPs") or [] if "." in i]
+                if peer.get("Online") and ips and (peer.get("OS") or "").lower() in ("linux", "windows", "macos"):
+                    name = (peer.get("DNSName") or "").split(".")[0] or peer.get("HostName", "")
+                    cands.append((name, f"http://{ips[0]}:{GATEWAY_PORT}", ""))
+        except Exception:
+            pass
+
+    def probe(c):
+        label, url, key = c
+        try:
+            st = _http(url + "/nexus/warp", key, timeout=4)
+        except Exception:
+            return None
+        if not isinstance(st, dict) or "on" not in st or (st.get("name") and st.get("name") == me["name"]):
+            return None
+        return {"id": hashlib.sha1(url.encode()).hexdigest()[:10], "name": st.get("name") or label, "url": url,
+                "key": key, "status": st}
+
+    out, seen = [], set()
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        for r in ex.map(probe, cands):
+            if r and r["name"] not in seen:
+                seen.add(r["name"])
+                out.append(r)
+    return out
+
+
+def remote_set(url, key, on, self_=None):
+    """Accende o spegne WARP su un altro PC (senza password: la prima volta va fatto su quel PC)."""
+    body = {"on": bool(on)}
+    if self_ is not None:
+        body["self"] = bool(self_)
+    r = _http(url.rstrip("/") + "/nexus/warp", key, body=body, timeout=300)
+    if not r.get("ok", True):
+        raise RuntimeError(r.get("error") or "il PC non risponde")
+    r.pop("ok", None)
+    return r

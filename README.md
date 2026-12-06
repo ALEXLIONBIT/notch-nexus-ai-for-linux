@@ -47,7 +47,9 @@ Con un clic diventa un **casco robot a schermo intero** con il volto a LED, comp
   cifrato attraverso **Cloudflare WARP**: i siti vedono un indirizzo di Cloudflare, non quello di casa. Su Linux WARP
   gira in una stanza di rete separata, così il PC e Tailscale non vengono toccati; se WARP cade, chi usa l'exit node
   resta senza internet invece di uscire scoperto. La prima volta installa WARP e chiede la password, poi si accende e
-  spegne anche dal telefono (Configura → *WARP*), che dice da solo all'app Tailscale di usare il PC come uscita
+  spegne anche dal telefono (Configura → *WARP*), che dice da solo all'app Tailscale di usare il PC come uscita.
+  **Scegli dove**: questo PC o un altro PC della rete con NEXUS (*Cerca altri PC*); con *Anche il traffico del PC*
+  passa da WARP anche tutto quello che esce dal PC (Tailscale resta comunque fuori)
 - **Capo degli agenti di programmazione**: "Ehi Nexus, di' a Claude di sistemare i test in nexus e a Codex di scrivere il
   README di dama gpu" → **Claude Code, Codex, Gemini CLI e opencode** lavorano in background nei tuoi progetti, senza aprire
   un terminale (protocollo ACP; per Claude e Codex NEXUS installa da solo gli adattatori `claude-agent-acp` e `codex-acp`
@@ -101,7 +103,8 @@ In `android/` c'è NEXUS per Android: **tieni premuto il tasto laterale** (al po
 - Stessi provider del PC (il tuo PC via Tailscale, OpenAI, Claude, Gemini, Groq…, o **Ollama sul telefono** dentro NEXUS)
 - Stesso aspetto: temi, colori, forme ed editor di disegno a LED; layout apposta per i tablet
 - Immagini e **video lunghi con audio** dal tuo PC (API key) o da altri servizi, con risoluzione e upscaler a scelta
-- **WARP**: Configura → *WARP* → *Accendi* e tutto il telefono esce dal tuo PC cifrato da Cloudflare WARP (serve l'app Tailscale)
+- **WARP**: Configura → *WARP*, scegli dove e *Accendi*: tutto il telefono esce da un tuo PC cifrato da Cloudflare WARP
+  (serve l'app Tailscale), oppure *Solo questo telefono* con l'app 1.1.1.1 di Cloudflare
 
 Scarica l'APK dalle [Release](https://github.com/ALEXLIONBIT/notch-nexus-ai-for-linux/releases). Poi in **Configura**:
 microfono, cervello, assistente digitale (Impostazioni → App → App predefinite → Assistente digitale → NEXUS)

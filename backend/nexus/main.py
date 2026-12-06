@@ -58,6 +58,9 @@ class Nexus:
         self.deps_lock = threading.Lock()
         self.warp_state = {"text": "", "error": "", "working": False}   # WARP per l'exit node (warp.py)
         self.warp_lock = threading.Lock()
+        self.warp_targets = {}                    # gli altri PC dove si può accendere WARP: id -> {name, url, key, status}
+        self.warp_peers_state = {"items": [], "searching": False, "working": "", "error": ""}
+        self.warp_peers_time = 0.0
         self.tasks = {}                        # compiti in corso (anche più di uno: vedi tasks.py)
         self.tasks_lock = threading.RLock()
         self.lanes = {}                        # memoria breve del cervello, una per desktop virtuale
@@ -103,7 +106,9 @@ class Nexus:
             gateway.Handler.cfg = self.cfg
             gateway.Handler.agents = self.agents
             gateway.Handler.apply_cb = lambda i: threading.Thread(target=self.deps_apply, args=(i,), daemon=True).start()
-            gateway.Handler.warp_cb = lambda on: self.warp_set(on, remote=True)
+            gateway.Handler.warp_cb = lambda on, self_=None: self.warp_set(on, remote=True, self_=self_)
+            gateway.Handler.warp_info_cb = self.warp_public
+            gateway.Handler.warp_peers_cb = self.warp_peers_public
         except OSError as e:
             print("gateway non avviato:", e)
         from . import warp                      # WARP per l'exit node: acceso o spento come l'hai lasciato
@@ -224,12 +229,18 @@ class Nexus:
             threading.Thread(target=tailnet.connect, args=(lambda d: self.bus.emit("tailscale", **d),), daemon=True).start()
         elif t == "warp_status":
             threading.Thread(target=self.warp_refresh, daemon=True).start()
+        elif t == "warp_peers":
+            threading.Thread(target=self.warp_find, daemon=True).start()
         elif t == "warp_set":
-            def toggle(on=bool(msg.get("on"))):
+            sv = msg.get("self")
+            def toggle(on=bool(msg.get("on")), self_=None if sv is None else bool(sv), target=msg.get("target") or ""):
                 try:
-                    self.warp_set(on)
+                    if target and target != "local":
+                        self.warp_remote(target, on, self_)
+                    else:
+                        self.warp_set(on, self_=self_)
                 except Exception:
-                    pass                            # l'errore è già sullo schermo (evento "warp")
+                    pass                            # l'errore è già sullo schermo (eventi "warp" / "warp_peers")
             threading.Thread(target=toggle, daemon=True).start()
         elif t == "setup_choice":
             threading.Thread(target=self.setup_choice, args=(msg.get("choice"),), daemon=True).start()
@@ -483,8 +494,9 @@ class Nexus:
             return {"error": str(e)[:200]}
         return dict(st, working=bool(self.warp_state.get("working")), text=self.warp_state.get("text", ""))
 
-    def warp_set(self, on, remote=False):
+    def warp_set(self, on, remote=False, self_=None):
         """Accende o spegne WARP (Personalizza → Tailscale, o dal telefono con remote=True: lì niente password).
+        self_: anche il traffico di questo PC passa da WARP (None = come prima).
         Ritorna lo stato; se non riesce alza l'errore (già mostrato sul PC)."""
         from . import warp
         if not self.warp_lock.acquire(blocking=False):
@@ -492,11 +504,13 @@ class Nexus:
         try:
             self._warp_emit(working=True, error="", text="Accendo WARP…" if on else "Spengo WARP…")
             if on:
-                done, msg = warp.turn_on(lambda t: self._warp_emit(text=t), interactive=not remote)
+                done, msg = warp.turn_on(lambda t: self._warp_emit(text=t), interactive=not remote, self_=self_)
             else:
                 done, msg = True, warp.turn_off()
             if done:
                 self.cfg["warp_exit"] = on
+                if on and self_ is not None:
+                    self.cfg["warp_self"] = self_
                 self.cfg.save()
             st = warp.status()
             self._warp_emit(**st, working=False, text=msg)
@@ -510,6 +524,50 @@ class Nexus:
             raise
         finally:
             self.warp_lock.release()
+
+    # gli altri PC della rete: WARP si accende anche lì (attraverso il loro NEXUS)
+    def _warp_peers_emit(self, **kw):
+        self.warp_peers_state.update(kw)
+        self.bus.emit("warp_peers", **self.warp_peers_state)
+
+    def _warp_items(self):
+        return [dict(t["status"], id=t["id"], name=t["name"]) for t in self.warp_targets.values()]
+
+    def _warp_scan(self):
+        from . import warp
+        found = warp.peers(self.cfg.get("providers"))
+        self.warp_targets = {t["id"]: t for t in found}
+        self.warp_peers_time = time.time()
+        return found
+
+    def warp_find(self):
+        """Personalizza → Tailscale → WARP → Dove: cerca gli altri PC con NEXUS (cervelli in rete e rete Tailscale)."""
+        self._warp_peers_emit(searching=True, error="")
+        try:
+            self._warp_scan()
+            self._warp_peers_emit(items=self._warp_items(), searching=False)
+        except Exception as e:
+            self._warp_peers_emit(searching=False, error=str(e)[:200])
+
+    def warp_peers_public(self):
+        """Per il telefono: gli altri PC raggiungibili senza chiave (le chiavi dei cervelli non escono mai dal PC)."""
+        if time.time() - self.warp_peers_time > 30:
+            self._warp_scan()
+        return {"items": [dict(t["status"], name=t["name"], url=t["url"]) for t in self.warp_targets.values() if not t["key"]]}
+
+    def warp_remote(self, target, on, self_=None):
+        from . import warp
+        t = self.warp_targets.get(target)
+        if not t:
+            self._warp_peers_emit(error="non trovo più quel PC: premi Cerca")
+            return
+        self._warp_peers_emit(working=target, error="")
+        try:
+            t["status"] = warp.remote_set(t["url"], t["key"], on, self_)
+            self._warp_peers_emit(items=self._warp_items(), working="")
+        except Exception as e:
+            self._warp_peers_emit(working="", error=f"{t['name']}: {str(e)[:200]}")
+            raise
 
     # ---------- aggiornamenti delle dipendenze (Ollama, modelli, programmi del sistema) ----------
     def _deps_emit(self, **kw):

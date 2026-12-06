@@ -21,6 +21,13 @@ Rectangle {
     // quale colore si sta modificando: "led" | "accent" | "shell" | "bg"
     property string editing: ""
     property bool providerOpen: false
+    // WARP: dove accenderlo ("local" = questo PC, altrimenti l'id di un altro PC) e se far passare anche il PC
+    property string warpTarget: "local"
+    property bool warpSelfWant: !!s.warp.self
+    readonly property bool warpLocal: warpTarget === "local"
+    readonly property var wt: warpLocal ? s.warp : ((s.warpPeers.items || []).find(p => p.id === warpTarget) || ({}))
+    readonly property bool warpBusy: warpLocal ? !!s.warp.working : s.warpPeers.working === warpTarget
+    readonly property string warpError: warpLocal ? (s.warp.error || "") : (s.warpPeers.error || "")
 
     component Heading: Text {
         color: panel.s.inkSoft
@@ -616,33 +623,58 @@ Rectangle {
                 IconButton { text: tr.t("Aggiorna stato"); size: 34; tint: panel.s.ink; fill: panel.chip; onClicked: panel.s.send("tailscale_status") }
             }
 
-            // WARP: chi usa questo PC come exit node Tailscale esce cifrato da Cloudflare (solo con Tailscale collegato)
-            Heading { visible: panel.s.tailscale.state === "Running"; text: tr.t("WARP: VPN cifrata per chi esce da questo PC") }
+            // WARP: chi usa il PC scelto come exit node Tailscale esce cifrato da Cloudflare (solo con Tailscale collegato).
+            // Dove: questo PC o un altro PC della rete con NEXUS; volendo anche tutto il traffico di quel PC.
+            Heading { visible: panel.s.tailscale.state === "Running"; text: tr.t("WARP: VPN cifrata da Cloudflare") }
+            Chips {
+                visible: panel.s.tailscale.state === "Running"
+                options: ["local"].concat((panel.s.warpPeers.items || []).map(p => p.id))
+                labels: [tr.t("Questo PC")].concat((panel.s.warpPeers.items || []).map(p => p.name))
+                current: panel.warpTarget
+                onPicked: v => { panel.warpTarget = v; panel.warpSelfWant = !!panel.wt.self }
+                Component.onCompleted: { panel.s.send("warp_status"); panel.s.send("warp_peers") }
+            }
             Text {
                 visible: panel.s.tailscale.state === "Running"
                 Layout.preferredWidth: col.width; wrapMode: Text.Wrap
-                color: panel.s.warp.error ? "#ff5a6e" : panel.s.inkSoft
+                color: panel.warpError ? "#ff5a6e" : panel.s.inkSoft
                 font { family: panel.s.sansFamily; pixelSize: 12 }
-                Component.onCompleted: panel.s.send("warp_status")
-                text: panel.s.warp.error ? tr.t("Errore: ") + panel.s.warp.error
-                    : panel.s.warp.working ? panel.s.warp.text
-                    : !panel.s.warp.on ? (panel.s.warp.text ? panel.s.warp.text + "\n" : "")
-                        + tr.t("Spento. Accendilo e telefono, portatile e gli altri dispositivi che usano questo PC come exit node Tailscale escono su internet cifrati attraverso Cloudflare WARP: i siti vedono un indirizzo di Cloudflare, non quello di casa. La prima volta installa WARP e chiede la password.")
-                    : !panel.s.warp.connected ? tr.t("Acceso, ma WARP non è ancora collegato a Cloudflare: chi usa questo PC come exit node resta senza internet finché non si collega.")
-                    : tr.t("Acceso: chi usa questo PC come exit node esce da Cloudflare")
-                        + (panel.s.warp.ip ? " (" + panel.s.warp.ip + (panel.s.warp.loc ? ", " + panel.s.warp.loc : "") + ")" : "") + "."
-                        + (panel.s.warp.exit ? "" : "\n" + tr.t("Manca un passo: nella console di Tailscale (Machines → questo PC → Edit route settings) attiva «Use as exit node»."))
-                        + (panel.s.warp.os === "windows" ? "\n" + tr.t("Su Windows WARP cifra anche il PC stesso.") : "")
-                        + "\n" + tr.t("Sul telefono: Configura → WARP (o nell'app Tailscale scegli questo PC come exit node).")
+                text: panel.warpError ? tr.t("Errore: ") + panel.warpError
+                    : panel.warpBusy ? (panel.warpLocal && panel.s.warp.text ? panel.s.warp.text : tr.t("Un momento…"))
+                    : !panel.wt.on ? (panel.warpLocal && panel.s.warp.text ? panel.s.warp.text + "\n" : "")
+                        + (panel.warpLocal ? tr.t("Spento. Accendilo e telefono, portatile e gli altri dispositivi che usano questo PC come exit node Tailscale escono su internet cifrati attraverso Cloudflare WARP: i siti vedono un indirizzo di Cloudflare, non quello di casa. La prima volta installa WARP e chiede la password.")
+                           : tr.t("Spento su quel PC. Accendilo e chi usa quel PC come exit node Tailscale esce su internet cifrato attraverso Cloudflare WARP.")
+                             + (panel.wt.ready ? "" : "\n" + tr.t("La prima volta WARP si accende su quel PC (Personalizza → Tailscale): chiede la password.")))
+                    : !panel.wt.connected ? tr.t("Acceso, ma WARP non è ancora collegato a Cloudflare: chi esce da quel PC resta senza internet finché non si collega.")
+                    : (panel.warpLocal ? tr.t("Acceso: chi usa questo PC come exit node esce da Cloudflare") : tr.t("Acceso: chi usa quel PC come exit node esce da Cloudflare"))
+                        + (panel.wt.ip ? " (" + panel.wt.ip + (panel.wt.loc ? ", " + panel.wt.loc : "") + ")" : "") + "."
+                        + (panel.wt.self && panel.wt.os !== "windows" ? "\n" + tr.t("Anche il traffico del PC passa da WARP.") : "")
+                        + (panel.wt.exit ? "" : "\n" + (panel.warpLocal ? tr.t("Manca un passo: nella console di Tailscale (Machines → questo PC → Edit route settings) attiva «Use as exit node».")
+                                                                        : tr.t("Manca un passo: nella console di Tailscale (Machines → quel PC → Edit route settings) attiva «Use as exit node».")))
+                        + (panel.wt.os === "windows" ? "\n" + tr.t("Su Windows WARP cifra anche il PC stesso.") : "")
+                        + (panel.warpLocal ? "\n" + tr.t("Sul telefono: Configura → WARP (o nell'app Tailscale scegli questo PC come exit node).") : "")
+            }
+            Chips {
+                visible: panel.s.tailscale.state === "Running" && panel.wt.os !== "windows"
+                options: ["no", "si"]
+                labels: [tr.t("Solo chi esce dal PC"), tr.t("Anche il traffico del PC")]
+                current: (panel.wt.on ? !!panel.wt.self : panel.warpSelfWant) ? "si" : "no"
+                onPicked: v => {
+                    panel.warpSelfWant = (v === "si")
+                    if (panel.wt.on && !!panel.wt.self !== panel.warpSelfWant)
+                        panel.s.send("warp_set", { on: true, self: panel.warpSelfWant, target: panel.warpTarget })
+                }
             }
             RowLayout {
                 visible: panel.s.tailscale.state === "Running"
                 spacing: 8
-                IconButton { enabled: !panel.s.warp.working
-                    text: panel.s.warp.working ? tr.t("Un momento…") : panel.s.warp.on ? tr.t("Spegni WARP") : tr.t("Accendi WARP")
-                    size: 34; tint: panel.s.warp.on ? panel.s.ink : "#0b1015"; fill: panel.s.warp.on ? panel.chip : panel.s.led
-                    onClicked: panel.s.send("warp_set", { on: !panel.s.warp.on }) }
-                IconButton { text: tr.t("Aggiorna stato"); size: 34; tint: panel.s.ink; fill: panel.chip; onClicked: panel.s.send("warp_status") }
+                IconButton { enabled: !panel.warpBusy
+                    text: panel.warpBusy ? tr.t("Un momento…") : panel.wt.on ? tr.t("Spegni WARP") : tr.t("Accendi WARP")
+                    size: 34; tint: panel.wt.on ? panel.s.ink : "#0b1015"; fill: panel.wt.on ? panel.chip : panel.s.led
+                    onClicked: panel.s.send("warp_set", { on: !panel.wt.on, self: panel.warpSelfWant, target: panel.warpTarget }) }
+                IconButton { text: panel.s.warpPeers.searching ? tr.t("Cerco…") : tr.t("Cerca altri PC"); size: 34; tint: panel.s.ink; fill: panel.chip
+                    enabled: !panel.s.warpPeers.searching
+                    onClicked: { panel.s.send("warp_status"); panel.s.send("warp_peers") } }
             }
 
             // ---------- aggiornamenti ----------

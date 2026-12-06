@@ -17,53 +17,101 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /**
- * WARP dal telefono (Configura → WARP). Il PC con NEXUS accende Cloudflare WARP per il suo exit node Tailscale e
- * l'app Tailscale del telefono usa quel PC come uscita. Tutto il traffico del telefono va cifrato fino al PC
- * (Tailscale) e da lì cifrato fino a Cloudflare (WARP): i siti vedono un indirizzo di Cloudflare.
+ * WARP dal telefono (Configura → WARP). Scegli da dove esce il telefono:
+ *  - da un tuo PC: il PC con NEXUS accende Cloudflare WARP per il suo exit node Tailscale e l'app Tailscale del
+ *    telefono usa quel PC come uscita (cifrato fino al PC da Tailscale, poi fino a Cloudflare da WARP).
+ *    Volendo anche tutto il traffico di quel PC passa da WARP ("self").
+ *  - solo dal telefono: WARP lo fa l'app ufficiale 1.1.1.1 di Cloudflare (NEXUS la apre, tu premi il tasto).
  * La VPN di sistema la fa l'app Tailscale ufficiale: NEXUS le dice quale PC usare (com.tailscale.ipn.USE_EXIT_NODE).
  */
 object Warp {
     private val http = OkHttpClient.Builder().proxySelector(Ts.selector).connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(300, TimeUnit.SECONDS).build()            // la prima accensione sul PC può metterci un paio di minuti
+    private val quick = OkHttpClient.Builder().proxySelector(Ts.selector).connectTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS).build()
     private val plain = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
     private val JSON = "application/json".toMediaType()
     const val TS_PKG = "com.tailscale.ipn"
+    const val ONE_PKG = "com.cloudflare.onedotonedotonedotone"      // l'app 1.1.1.1 di Cloudflare (WARP sul telefono)
+    const val PHONE = "phone"                                       // "Solo questo telefono"
+
+    /** Un PC dove accendere WARP: un cervello del telefono (con la sua chiave) o un PC trovato in rete dai tuoi PC. */
+    data class Pc(val id: String, val name: String, val url: String, val key: String)
 
     var text by mutableStateOf("")
     var working by mutableStateOf(false)
+    var found by mutableStateOf<List<Pc>>(emptyList())
 
-    /** I PC con NEXUS: i cervelli Ollama che non sono questo telefono (il gateway del PC risponde lì). */
-    fun pcs(): List<Provider> = Prefs.providers
+    /** I PC con NEXUS tra i cervelli Ollama che non sono questo telefono (il gateway del PC risponde lì). */
+    private fun brainPcs(): List<Pc> = Prefs.providers
         .filter { it.kind == "ollama" && it.baseUrl.isNotBlank() && !it.baseUrl.trimEnd('/').endsWith("/v1") && !LocalOllama.isLocal(it) }
         .distinctBy { it.baseUrl.trimEnd('/') }
+        .map { Pc(it.id, it.name.ifBlank { it.baseUrl }, it.baseUrl.trimEnd('/'), it.apiKey) }
 
-    fun pc(): Provider? = pcs().let { l -> l.firstOrNull { it.id == Prefs.warpPc } ?: l.firstOrNull() }
+    fun pcs(): List<Pc> = (brainPcs() + found).distinctBy { it.url }
 
-    fun tailscaleApp(ctx: Context): Boolean = runCatching { ctx.packageManager.getPackageInfo(TS_PKG, 0); true }.getOrDefault(false)
+    /** Cosa hai scelto: l'id di un PC oppure PHONE (di base il primo PC, se c'è). */
+    fun target(): String = Prefs.warpPc.takeIf { it == PHONE || pcs().any { p -> p.id == it } } ?: (pcs().firstOrNull()?.id ?: PHONE)
 
-    fun installTailscale(ctx: Context) {
-        val uri = Uri.parse("market://details?id=$TS_PKG")
-        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure {
-            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$TS_PKG"))
+    fun pc(): Pc? = pcs().firstOrNull { it.id == target() }
+
+    private fun installed(ctx: Context, pkg: String) = runCatching { ctx.packageManager.getPackageInfo(pkg, 0); true }.getOrDefault(false)
+    fun tailscaleApp(ctx: Context): Boolean = installed(ctx, TS_PKG)
+    fun oneApp(ctx: Context): Boolean = installed(ctx, ONE_PKG)
+
+    private fun market(ctx: Context, pkg: String) {
+        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure {
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 
-    private fun req(p: Provider, path: String) = Request.Builder().url(p.baseUrl.trimEnd('/') + path)
-        .header("User-Agent", "nexus-android").apply { if (p.apiKey.isNotBlank()) header("Authorization", "Bearer ${p.apiKey}") }
+    fun installTailscale(ctx: Context) = market(ctx, TS_PKG)
+
+    private fun req(p: Pc, path: String) = Request.Builder().url(p.url + path)
+        .header("User-Agent", "nexus-android").apply { if (p.key.isNotBlank()) header("Authorization", "Bearer ${p.key}") }
 
     /** Lo stato di WARP sul PC (null se il PC non risponde o ha un NEXUS vecchio). */
-    suspend fun pcStatus(p: Provider): JSONObject? = withContext(Dispatchers.IO) {
-        runCatching { http.newCall(req(p, "/nexus/status").build()).execute().use { JSONObject(it.body!!.string()).optJSONObject("warp") } }.getOrNull()
+    suspend fun pcStatus(p: Pc): JSONObject? = withContext(Dispatchers.IO) {
+        runCatching {
+            quick.newCall(req(p, "/nexus/warp").build()).execute().use { r ->
+                if (r.isSuccessful) JSONObject(r.body!!.string()).takeIf { it.has("on") } else null
+            }
+        }.getOrNull() ?: runCatching {     // NEXUS del PC più vecchio: lo stato era solo dentro /nexus/status
+            quick.newCall(req(p, "/nexus/status").build()).execute().use { JSONObject(it.body!!.string()).optJSONObject("warp") }
+        }.getOrNull()
     }
 
-    private fun setPc(p: Provider, on: Boolean): JSONObject =
-        http.newCall(req(p, "/nexus/warp").post(JSONObject().put("on", on).toString().toRequestBody(JSON)).build()).execute().use { r ->
+    /** Chiede ai tuoi PC quali altri PC con NEXUS vedono nella rete Tailscale (si aggiungono alla scelta). */
+    suspend fun search() = withContext(Dispatchers.IO) {
+        val brains = brainPcs()
+        val brainNames = brains.mapNotNull { p -> pcStatus(p)?.optString("name")?.takeIf { it.isNotBlank() } }.toSet()
+        val out = mutableListOf<Pc>()
+        for (p in brains) {
+            val items = runCatching {
+                quick.newCall(req(p, "/nexus/warp/peers").build()).execute().use { r ->
+                    if (r.isSuccessful) JSONObject(r.body!!.string()).optJSONArray("items") else null
+                }
+            }.getOrNull() ?: continue
+            for (i in 0 until items.length()) {
+                val o = items.getJSONObject(i)
+                val name = o.optString("name"); val url = o.optString("url").trimEnd('/')
+                if (name.isBlank() || url.isBlank() || name in brainNames || out.any { it.name == name }) continue
+                out += Pc("net:$url", name, url, "")
+            }
+        }
+        found = out
+    }
+
+    private fun setPc(p: Pc, on: Boolean, self: Boolean? = null): JSONObject {
+        val body = JSONObject().put("on", on).apply { if (self != null) put("self", self) }
+        return http.newCall(req(p, "/nexus/warp").post(body.toString().toRequestBody(JSON)).build()).execute().use { r ->
             if (r.code == 404) error(tr("Il NEXUS del PC è vecchio: aggiornalo (Personalizza → Aggiornamenti)"))
             val o = runCatching { JSONObject(r.body!!.string()) }.getOrDefault(JSONObject())
             if (!o.optBoolean("ok")) error(o.optString("error").ifBlank { "HTTP ${r.code}" })
             o
         }
+    }
 
     /** Cosa vede internet dal telefono (con la VPN di sistema): warp = on | plus | off, ip, loc. */
     fun trace(): Map<String, String> = plain.newCall(Request.Builder().url("https://www.cloudflare.com/cdn-cgi/trace").build()).execute().use { r ->
@@ -71,6 +119,7 @@ object Warp {
     }
 
     private fun where(t: Map<String, String>) = listOfNotNull(t["ip"], t["loc"]).joinToString(", ")
+    private fun isWarp(t: Map<String, String>?) = t?.get("warp") in listOf("on", "plus")
 
     /** Accende la VPN dell'app Tailscale (la sveglia anche se è chiusa). */
     private fun connectVpn(ctx: Context) {
@@ -85,14 +134,14 @@ object Warp {
         Intent("com.tailscale.ipn.USE_EXIT_NODE").setClassName(TS_PKG, "com.tailscale.ipn.IPNReceiver")
             .putExtra("exitNode", name).putExtra("allowLanAccess", true))
 
-    /** "Accendi": WARP sul PC scelto e il telefono esce da lì. */
-    suspend fun on(ctx: Context) {
+    /** "Accendi" con un PC scelto: WARP sul PC (self = anche il traffico del PC) e il telefono esce da lì. */
+    suspend fun on(ctx: Context, self: Boolean? = null) {
         if (working) return
-        val p = pc() ?: run { text = tr("Nessun PC con NEXUS: aggiungilo in Cervello (Ollama sul PC)"); return }
+        val p = pc() ?: return phoneOn(ctx)
         working = true
         try {
-            text = tr("Accendo WARP su {}…", p.name.ifBlank { "PC" })
-            val st = withContext(Dispatchers.IO) { setPc(p, true) }
+            text = tr("Accendo WARP su {}…", p.name)
+            val st = withContext(Dispatchers.IO) { setPc(p, true, self) }
             val name = st.optString("name")
             if (name.isBlank()) error(tr("Il PC non ha detto il suo nome in Tailscale"))
             if (!st.optBoolean("exit")) {
@@ -111,7 +160,7 @@ object Warp {
                 repeat(4) {
                     delay(3000)
                     val t = runCatching { withContext(Dispatchers.IO) { trace() } }.getOrNull()
-                    if (t?.get("warp") in listOf("on", "plus")) {
+                    if (isWarp(t)) {
                         text = tr("Fatto: il telefono esce da {} attraverso Cloudflare WARP ({}).", name, where(t!!))
                         return
                     }
@@ -124,13 +173,61 @@ object Warp {
         } finally { working = false }
     }
 
-    /** "Spegni": il telefono smette di uscire dal PC; con alsoPc spegne WARP anche sul PC (per tutti). */
-    suspend fun off(ctx: Context, alsoPc: Boolean) {
+    /** "Anche il traffico del PC": lo cambia subito se WARP è già acceso su quel PC. */
+    suspend fun setSelf(p: Pc, self: Boolean) {
         if (working) return
         working = true
         try {
+            text = tr("Cambio cosa passa da WARP su {}…", p.name)
+            withContext(Dispatchers.IO) { setPc(p, true, self) }
+            text = if (self) tr("Su {} anche il traffico del PC passa da WARP.", p.name) else tr("Su {} da WARP passa solo chi esce dal PC.", p.name)
+        } catch (e: Exception) {
+            text = tr("Non riesco: {}", e.message ?: e.toString())
+        } finally { working = false }
+    }
+
+    /** Apre l'app 1.1.1.1 (o la fa installare) e aspetta che il telefono esca da WARP (o smetta). */
+    private suspend fun openOne(ctx: Context, wantOn: Boolean) {
+        val launch = ctx.packageManager.getLaunchIntentForPackage(ONE_PKG)
+        if (launch == null) {
+            text = tr("Installa l'app 1.1.1.1 di Cloudflare: poi premi di nuovo Accendi.")
+            market(ctx, ONE_PKG)
+            return
+        }
+        text = if (wantOn) tr("Nell'app 1.1.1.1 premi il tasto grande per accendere WARP: NEXUS controlla da solo quando è acceso.")
+               else tr("Nell'app 1.1.1.1 premi il tasto grande per spegnere WARP.")
+        ctx.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        repeat(40) {                                     // 2 minuti per premere il tasto
+            delay(3000)
+            val t = runCatching { withContext(Dispatchers.IO) { trace() } }.getOrNull() ?: return@repeat
+            if (isWarp(t) == wantOn) {
+                text = if (wantOn) tr("Fatto: il telefono esce da Cloudflare WARP ({}).", where(t)) else tr("WARP spento: il telefono esce senza WARP ({}).", where(t))
+                return
+            }
+        }
+    }
+
+    /** "Accendi" con "Solo questo telefono": WARP lo fa l'app 1.1.1.1 (Android tiene una sola VPN alla volta). */
+    suspend fun phoneOn(ctx: Context) {
+        if (working) return
+        working = true
+        try { openOne(ctx, true) } catch (e: Exception) { text = tr("Non riesco: {}", e.message ?: e.toString()) } finally { working = false }
+    }
+
+    suspend fun phoneOff(ctx: Context) {
+        if (working) return
+        working = true
+        try { openOne(ctx, false) } catch (e: Exception) { text = tr("Non riesco: {}", e.message ?: e.toString()) } finally { working = false }
+    }
+
+    /** "Spegni": il telefono smette di uscire dal PC; con alsoPc spegne WARP anche sul PC (per tutti). */
+    suspend fun off(ctx: Context, alsoPc: Boolean) {
+        if (working) return
+        val p = pc() ?: return phoneOff(ctx)
+        working = true
+        try {
             if (tailscaleApp(ctx)) exitNode(ctx, "")
-            if (alsoPc) pc()?.let { p -> withContext(Dispatchers.IO) { setPc(p, false) } }
+            if (alsoPc) withContext(Dispatchers.IO) { setPc(p, false) }
             text = if (alsoPc) tr("WARP spento sul PC e il telefono non esce più da lì.") else tr("Il telefono non esce più dal PC (WARP sul PC resta acceso per gli altri).")
         } catch (e: Exception) {
             text = tr("Non riesco: {}", e.message ?: e.toString())
@@ -140,7 +237,7 @@ object Warp {
     /** "Controlla": da dove esce adesso il telefono. */
     suspend fun check() {
         val t = runCatching { withContext(Dispatchers.IO) { trace() } }.getOrElse { text = tr("Non riesco: {}", it.message ?: ""); return }
-        text = if (t["warp"] in listOf("on", "plus")) tr("Il telefono esce da Cloudflare WARP ({}).", where(t))
+        text = if (isWarp(t)) tr("Il telefono esce da Cloudflare WARP ({}).", where(t))
                else tr("Il telefono esce senza WARP ({}).", where(t))
     }
 }

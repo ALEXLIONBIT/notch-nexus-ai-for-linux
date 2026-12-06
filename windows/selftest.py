@@ -411,8 +411,11 @@ def main():
         import subprocess, tempfile
         from nexus import warp
         st = warp.status()
-        assert {"on", "connected", "ready", "tailscale", "name", "exit"} <= set(st), st
-        assert "@USER@" in warp.POLKIT_JS and warp.HELPER in warp.UNIT_TXT
+        assert {"on", "connected", "ready", "tailscale", "name", "exit", "self"} <= set(st), st
+        assert "@USER@" in warp.POLKIT_JS and warp.HELPER in warp.UNIT_TXT and warp.FLAGS in warp.UNIT_TXT
+        # gli altri PC: un cervello in rete che non risponde non deve bloccare né rompere la ricerca
+        found = warp.peers([{"kind": "ollama", "base_url": "http://192.0.2.1:9", "name": "spento"}])
+        assert isinstance(found, list) and all(p["name"] != "spento" for p in found), found
         if not IS_WIN:
             f = Path(tempfile.mkdtemp()) / "nexus-warp"
             f.write_text(warp.HELPER_SH)

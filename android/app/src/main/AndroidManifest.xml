@@ -20,6 +20,9 @@
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+        <!-- WARP: l'app Tailscale (exit node) e l'app 1.1.1.1 di Cloudflare (WARP solo sul telefono) -->
+        <package android:name="com.tailscale.ipn" />
+        <package android:name="com.cloudflare.onedotonedotonedotone" />
     </queries>
 
     <application
