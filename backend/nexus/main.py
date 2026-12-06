@@ -56,6 +56,8 @@ class Nexus:
         self.pending = {}
         self.deps_state = {"items": [], "checking": False, "working": "", "text": "", "pct": -1, "error": ""}
         self.deps_lock = threading.Lock()
+        self.warp_state = {"text": "", "error": "", "working": False}   # WARP per l'exit node (warp.py)
+        self.warp_lock = threading.Lock()
         self.tasks = {}                        # compiti in corso (anche più di uno: vedi tasks.py)
         self.tasks_lock = threading.RLock()
         self.lanes = {}                        # memoria breve del cervello, una per desktop virtuale
@@ -101,8 +103,11 @@ class Nexus:
             gateway.Handler.cfg = self.cfg
             gateway.Handler.agents = self.agents
             gateway.Handler.apply_cb = lambda i: threading.Thread(target=self.deps_apply, args=(i,), daemon=True).start()
+            gateway.Handler.warp_cb = lambda on: self.warp_set(on, remote=True)
         except OSError as e:
             print("gateway non avviato:", e)
+        from . import warp                      # WARP per l'exit node: acceso o spento come l'hai lasciato
+        threading.Thread(target=warp.sync, args=(bool(self.cfg.get("warp_exit")),), daemon=True).start()
         threading.Thread(target=self.update_check, daemon=True).start()
         threading.Thread(target=self.deps_check, daemon=True).start()
         self.set_state("idle", self._idle_text())
@@ -217,6 +222,15 @@ class Nexus:
         elif t == "tailscale_connect":
             from . import tailnet
             threading.Thread(target=tailnet.connect, args=(lambda d: self.bus.emit("tailscale", **d),), daemon=True).start()
+        elif t == "warp_status":
+            threading.Thread(target=self.warp_refresh, daemon=True).start()
+        elif t == "warp_set":
+            def toggle(on=bool(msg.get("on"))):
+                try:
+                    self.warp_set(on)
+                except Exception:
+                    pass                            # l'errore è già sullo schermo (evento "warp")
+            threading.Thread(target=toggle, daemon=True).start()
         elif t == "setup_choice":
             threading.Thread(target=self.setup_choice, args=(msg.get("choice"),), daemon=True).start()
         elif t in ("chats_list", "chat_open", "chat_new", "chat_delete", "chat_rename"):
@@ -446,7 +460,56 @@ class Nexus:
         up = getattr(self, "update_state", {}) or {}
         return {"nexus": {"version": __version__, "current": up.get("current", ""), "behind": up.get("behind", 0),
                           "news": up.get("news", [])[:4], "packaged": bool(IS_WIN or PACKAGED)},
-                "os": os_name(), "deps": self.deps_state}
+                "os": os_name(), "deps": self.deps_state, "warp": self.warp_public()}
+
+    # ---------- WARP per chi usa questo PC come exit node Tailscale (warp.py) ----------
+    def _warp_emit(self, **kw):
+        self.warp_state.update(kw)
+        self.bus.emit("warp", **self.warp_state)
+
+    def warp_refresh(self):
+        from . import warp
+        try:
+            self._warp_emit(**warp.status(), error="")
+        except Exception as e:
+            self._warp_emit(error=str(e)[:200])
+
+    def warp_public(self):
+        """Lo stato per il telefono (gateway): dove esce l'exit node e se WARP è acceso."""
+        from . import warp
+        try:
+            st = warp.status()
+        except Exception as e:
+            return {"error": str(e)[:200]}
+        return dict(st, working=bool(self.warp_state.get("working")), text=self.warp_state.get("text", ""))
+
+    def warp_set(self, on, remote=False):
+        """Accende o spegne WARP (Personalizza → Tailscale, o dal telefono con remote=True: lì niente password).
+        Ritorna lo stato; se non riesce alza l'errore (già mostrato sul PC)."""
+        from . import warp
+        if not self.warp_lock.acquire(blocking=False):
+            raise RuntimeError("sto già accendendo o spegnendo WARP")
+        try:
+            self._warp_emit(working=True, error="", text="Accendo WARP…" if on else "Spengo WARP…")
+            if on:
+                done, msg = warp.turn_on(lambda t: self._warp_emit(text=t), interactive=not remote)
+            else:
+                done, msg = True, warp.turn_off()
+            if done:
+                self.cfg["warp_exit"] = on
+                self.cfg.save()
+            st = warp.status()
+            self._warp_emit(**st, working=False, text=msg)
+            return dict(st, text=msg)
+        except Exception as e:
+            try:
+                st = warp.status()
+            except Exception:
+                st = {}
+            self._warp_emit(**st, working=False, text="", error=str(e)[:200])
+            raise
+        finally:
+            self.warp_lock.release()
 
     # ---------- aggiornamenti delle dipendenze (Ollama, modelli, programmi del sistema) ----------
     def _deps_emit(self, **kw):

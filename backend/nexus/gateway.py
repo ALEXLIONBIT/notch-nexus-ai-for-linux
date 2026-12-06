@@ -4,6 +4,7 @@ Esposta solo ai tuoi dispositivi con:  tailscale serve --bg --tcp 11434 tcp://lo
 - /v1/images/generations  → immagini con Z-Image-Turbo (API compatibile OpenAI)
 - /nexus/status            → versione di NEXUS e aggiornamenti attorno (Ollama, modelli, sistema) per il telefono
 - /nexus/deps_apply        → il telefono chiede di aggiornare i modelli di Ollama su questo PC
+- /nexus/warp {on}         → il telefono accende/spegne WARP per l'exit node (la prima volta si fa dal PC)
 - /nexus/agents…           → agenti di programmazione (Claude Code, Codex, Gemini, opencode) dal telefono/orologio:
     GET  /nexus/agents                lavori + agenti disponibili     GET /nexus/agents/wait?since=N  attesa lunga
     GET  /nexus/agents/job?id=c1      dettaglio con registro          GET /nexus/agents/projects      progetti
@@ -30,6 +31,7 @@ class Handler(BaseHTTPRequestHandler):
     apply_cb = None          # (id) -> None: aggiorna una voce (dal telefono solo "models")
     cfg = None               # impostazioni di NEXUS: servono per i modelli che girano su llama.cpp
     agents = None            # agents.Manager: gli agenti di programmazione
+    warp_cb = None           # (on) -> dict: accende/spegne WARP per l'exit node (dal telefono, senza password)
 
     def log_message(self, *a):
         pass
@@ -51,6 +53,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._agents("POST")
         if self.path.rstrip("/").endswith("/images/generations"):
             return self._image()
+        if self.path.rstrip("/") == "/nexus/warp":
+            if not Handler.warp_cb:
+                return self._send(503, {"ok": False, "error": "NEXUS si sta avviando"})
+            try:
+                on = bool(json.loads(self._body() or b"{}").get("on"))
+                return self._send(200, {"ok": True, **Handler.warp_cb(on)})
+            except Exception as e:
+                return self._send(400, {"ok": False, "error": str(e)[:200]})
         if self.path.rstrip("/") == "/nexus/deps_apply":
             try:
                 what = json.loads(self._body() or b"{}").get("id", "")

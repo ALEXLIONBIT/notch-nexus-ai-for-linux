@@ -22,12 +22,13 @@ UA = {"User-Agent": "nexus-assistant"}
 
 # pacchetti di sistema che NEXUS usa (nomi di Arch, Debian/Ubuntu, Fedora): gli altri si contano soltanto
 SYS_PKGS = re.compile(r"^(ollama(-cuda|-rocm|-vulkan)?|tesseract(-ocr)?(-data|-langpack)?(-ita|-eng)?|"
-                      r"spectacle|grim|gnome-screenshot|tailscale|wmctrl|xdotool|x11-utils|xorg-xprop|xclip|xsel|"
+                      r"spectacle|grim|gnome-screenshot|tailscale|cloudflare-warp(-bin)?|wmctrl|xdotool|x11-utils|xorg-xprop|xclip|xsel|"
                       r"wl-clipboard|playerctl|brightnessctl|portaudio|libportaudio2|pipewire|"
                       r"qt6-tools|qdbus-qt6|qt6-qttools|pyside6|python-pyside6|kwin|kwin-wayland)$")
 
 # programmi aggiornabili con winget su Windows
-WINGET_IDS = {"Ollama.Ollama": "Ollama", "tailscale.tailscale": "Tailscale", "UB-Mannheim.TesseractOCR": "Tesseract OCR"}
+WINGET_IDS = {"Ollama.Ollama": "Ollama", "tailscale.tailscale": "Tailscale", "UB-Mannheim.TesseractOCR": "Tesseract OCR",
+              "Cloudflare.Warp": "Cloudflare WARP"}
 
 
 def _get(url, headers=None, timeout=15):

@@ -818,4 +818,49 @@ fun VideosSection() {
         "Ci vogliono minuti: arriva una notifica quando è pronto. OpenAI (Sora) fa solo 4, 8 o 12 secondi."), color = th.inkSoft, fontSize = 12.sp)
 }
 
+/** Configura → WARP: il telefono esce su internet dal PC scelto, cifrato da Cloudflare WARP (exit node Tailscale). */
+@Composable
+fun WarpSection() {
+    val th = Look.theme
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val W = dev.nexus.assistant.core.Warp
+    val pcs = W.pcs()
+    var pcInfo by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    val pc = W.pc()
+    androidx.compose.runtime.LaunchedEffect(pc?.id) { pcInfo = pc?.let { W.pcStatus(it) } }
+    Text(tr("WARP (VPN cifrata)"), color = th.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    Text(tr("Tutto il telefono esce su internet dal tuo PC attraverso Cloudflare WARP: cifrato fino a casa da Tailscale e da casa fino a Cloudflare. I siti vedono un indirizzo di Cloudflare. Serve l'app Tailscale sul telefono."),
+        color = th.inkSoft, fontSize = 12.sp)
+    if (pcs.isEmpty()) {
+        Text(tr("Nessun PC con NEXUS: aggiungilo in Cervello (Ollama sul PC, anche via Tailscale)."), color = th.inkSoft, fontSize = 12.sp)
+        return
+    }
+    if (pcs.size > 1) Chips(pcs.map { it.id }, pcs.map { it.name.ifBlank { it.baseUrl } }, pc?.id ?: "") {
+        Prefs.warpPc = it; Prefs.save(); pcInfo = null
+    }
+    pcInfo?.let { st ->
+        Text(when {
+            st.optBoolean("connected") -> tr("Sul PC WARP è acceso ({}).", listOf(st.optString("ip"), st.optString("loc")).filter { it.isNotBlank() }.joinToString(", "))
+            st.optBoolean("on") -> tr("Sul PC WARP è acceso ma non ancora collegato.")
+            !st.optBoolean("tailscale") -> tr("Sul PC Tailscale non è collegato.")
+            !st.optBoolean("ready") -> tr("Sul PC WARP non è ancora installato: la prima volta accendilo dal PC (Personalizza → Tailscale), chiede la password.")
+            else -> tr("Sul PC WARP è spento.")
+        }, color = th.inkSoft, fontSize = 12.sp)
+    }
+    if (!W.tailscaleApp(ctx)) {
+        Text(tr("Manca l'app Tailscale: è lei che fa la VPN per tutto il telefono."), color = Look.led, fontSize = 12.sp)
+        SoftButton(tr("Installa Tailscale")) { W.installTailscale(ctx) }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PrimaryButton(if (W.working) tr("Un momento…") else tr("Accendi")) {
+            scope.launch { W.on(ctx); pcInfo = pc?.let { W.pcStatus(it) } }
+        }
+        SoftButton(tr("Spegni")) { scope.launch { W.off(ctx, false) } }
+        SoftButton(tr("Controlla")) { scope.launch { W.check(); pcInfo = pc?.let { W.pcStatus(it) } } }
+    }
+    SoftButton(tr("Spegni anche sul PC")) { scope.launch { W.off(ctx, true); pcInfo = pc?.let { W.pcStatus(it) } } }
+    if (W.text.isNotBlank()) Text(W.text, color = if (W.text.startsWith(tr("Non riesco"))) Color(0xFFFF5A6E) else th.inkSoft, fontSize = 12.sp)
+}
+
 private fun ctxApp(): android.content.Context = dev.nexus.assistant.core.Llm.appContext

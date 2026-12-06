@@ -89,6 +89,7 @@ object Prefs {
     var vidTransition by mutableStateOf("cut")  // cut | fade
     var vidFade by mutableStateOf(false)
     var vidFormat by mutableStateOf("mp4")      // mp4 | whatsapp
+    var warpPc by mutableStateOf("")            // WARP: il PC (cervello Ollama con NEXUS) da cui esce il telefono
     var vidPending = "[]"                       // video in preparazione sul server (JSON), ripresi anche dopo un riavvio
 
     // aspetto (stessi nomi del PC)
@@ -145,6 +146,7 @@ object Prefs {
         vidUpscale = sp.getString("vidUpscale", "none") ?: "none"; vidUpscaler = sp.getString("vidUpscaler", "realesrgan") ?: "realesrgan"
         vidTransition = sp.getString("vidTransition", "cut") ?: "cut"; vidFade = sp.getBoolean("vidFade", false)
         vidFormat = sp.getString("vidFormat", "mp4") ?: "mp4"; vidPending = sp.getString("vidPending", "[]") ?: "[]"
+        warpPc = sp.getString("warpPc", "") ?: ""
         theme = sp.getString("theme", theme)!!
         led = sp.getInt("led", led); accent = sp.getInt("accent", 0)
         shellCustom = sp.getInt("shellCustom", 0); bgCustom = sp.getInt("bgCustom", 0)
@@ -170,7 +172,7 @@ object Prefs {
             .putString("vidMode", vidMode).putString("vidBrain", vidBrain).putString("vidService", vidService).putString("vidUrl", vidUrl)
             .putString("vidKey", vidKey).putString("vidKeyBrain", vidKeyBrain).putString("vidModel", vidModel).putString("vidRes", vidRes)
             .putString("vidUpscale", vidUpscale).putString("vidUpscaler", vidUpscaler).putString("vidTransition", vidTransition)
-            .putBoolean("vidFade", vidFade).putString("vidFormat", vidFormat).putString("vidPending", vidPending)
+            .putBoolean("vidFade", vidFade).putString("vidFormat", vidFormat).putString("vidPending", vidPending).putString("warpPc", warpPc)
             .putInt("led", led).putInt("accent", accent).putInt("shellCustom", shellCustom).putInt("bgCustom", bgCustom)
             .putString("eyeStyle", eyeStyle).putString("mouthStyle", mouthStyle).putString("dotShape", dotShape)
             .putString("helmetShape", helmetShape).putString("antenna", antenna).putBoolean("ears", ears)

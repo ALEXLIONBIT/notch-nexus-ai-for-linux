@@ -55,7 +55,7 @@ class Bus:
 # testi che il backend manda all'interfaccia: tradotti nella lingua delle scritte (mai i messaggi della chat)
 _TR = {"step": ("text",), "state": ("detail",), "log": ("text",), "wake_voice": ("text",), "perms": ("text",),
        "setup_status": ("text", "error"), "provider_result": ("text",), "image_models": ("error",), "video_models": ("error",), "confirm": ("text",),
-       "model_progress": ("text", "error"), "reply": ("text",), "tailscale": ("text", "detail"),
+       "model_progress": ("text", "error"), "reply": ("text",), "tailscale": ("text", "detail"), "warp": ("text", "error"),
        "browser_mcp": ("text",), "update_status": ("error",), "models": ("error",), "deps_status": ("text", "error")}
 
 

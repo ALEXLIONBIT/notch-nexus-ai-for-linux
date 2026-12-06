@@ -276,6 +276,7 @@ class MainActivity : ComponentActivity() {
             Chips(listOf("manuale", "auto"), listOf(tr("Manuale"), tr("⚡ Auto")), if (Prefs.autoMode) "auto" else "manuale") { Prefs.autoMode = it == "auto"; Prefs.save() }
             ImagesSection()
             VideosSection()
+            WarpSection()
             Text(tr("Aggiornamenti"), color = th.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Text(tr("Versione installata: ") + dev.nexus.assistant.core.Updater.current(ctx) +
                 (dev.nexus.assistant.core.Updater.status.let { if (it.isBlank()) "" else " · $it" }), color = th.inkSoft, fontSize = 13.sp)

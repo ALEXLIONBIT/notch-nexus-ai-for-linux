@@ -616,6 +616,35 @@ Rectangle {
                 IconButton { text: tr.t("Aggiorna stato"); size: 34; tint: panel.s.ink; fill: panel.chip; onClicked: panel.s.send("tailscale_status") }
             }
 
+            // WARP: chi usa questo PC come exit node Tailscale esce cifrato da Cloudflare (solo con Tailscale collegato)
+            Heading { visible: panel.s.tailscale.state === "Running"; text: tr.t("WARP: VPN cifrata per chi esce da questo PC") }
+            Text {
+                visible: panel.s.tailscale.state === "Running"
+                Layout.preferredWidth: col.width; wrapMode: Text.Wrap
+                color: panel.s.warp.error ? "#ff5a6e" : panel.s.inkSoft
+                font { family: panel.s.sansFamily; pixelSize: 12 }
+                Component.onCompleted: panel.s.send("warp_status")
+                text: panel.s.warp.error ? tr.t("Errore: ") + panel.s.warp.error
+                    : panel.s.warp.working ? panel.s.warp.text
+                    : !panel.s.warp.on ? (panel.s.warp.text ? panel.s.warp.text + "\n" : "")
+                        + tr.t("Spento. Accendilo e telefono, portatile e gli altri dispositivi che usano questo PC come exit node Tailscale escono su internet cifrati attraverso Cloudflare WARP: i siti vedono un indirizzo di Cloudflare, non quello di casa. La prima volta installa WARP e chiede la password.")
+                    : !panel.s.warp.connected ? tr.t("Acceso, ma WARP non è ancora collegato a Cloudflare: chi usa questo PC come exit node resta senza internet finché non si collega.")
+                    : tr.t("Acceso: chi usa questo PC come exit node esce da Cloudflare")
+                        + (panel.s.warp.ip ? " (" + panel.s.warp.ip + (panel.s.warp.loc ? ", " + panel.s.warp.loc : "") + ")" : "") + "."
+                        + (panel.s.warp.exit ? "" : "\n" + tr.t("Manca un passo: nella console di Tailscale (Machines → questo PC → Edit route settings) attiva «Use as exit node»."))
+                        + (panel.s.warp.os === "windows" ? "\n" + tr.t("Su Windows WARP cifra anche il PC stesso.") : "")
+                        + "\n" + tr.t("Sul telefono: Configura → WARP (o nell'app Tailscale scegli questo PC come exit node).")
+            }
+            RowLayout {
+                visible: panel.s.tailscale.state === "Running"
+                spacing: 8
+                IconButton { enabled: !panel.s.warp.working
+                    text: panel.s.warp.working ? tr.t("Un momento…") : panel.s.warp.on ? tr.t("Spegni WARP") : tr.t("Accendi WARP")
+                    size: 34; tint: panel.s.warp.on ? panel.s.ink : "#0b1015"; fill: panel.s.warp.on ? panel.chip : panel.s.led
+                    onClicked: panel.s.send("warp_set", { on: !panel.s.warp.on }) }
+                IconButton { text: tr.t("Aggiorna stato"); size: 34; tint: panel.s.ink; fill: panel.chip; onClicked: panel.s.send("warp_status") }
+            }
+
             // ---------- aggiornamenti ----------
             Section { text: tr.t("Aggiornamenti") }
             Text {

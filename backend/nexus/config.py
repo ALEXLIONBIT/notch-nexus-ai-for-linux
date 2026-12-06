@@ -71,6 +71,7 @@ DEFAULTS = {
     "agents_policy": "edits",            # ask = chiede tutto | edits = modifiche nel progetto da sole | all = tutto tranne i pericolosi
     "agents_voice": True,                # NEXUS legge a voce permessi, domande e risultati degli agenti
     "agents_remote": True,               # telefono e orologio possono comandare gli agenti (gateway, solo i tuoi dispositivi)
+    "warp_exit": False,                  # chi usa questo PC come exit node Tailscale esce da Cloudflare WARP (warp.py)
     # orecchie
     "wake_word": "hey_jarvis",          # hey_jarvis | alexa | hey_mycroft | name (= chiamalo col suo nome)
     "agent_name": "Nexus",               # come si chiama l'agente (e, con wake_word "name", come lo svegli: "Ehi <nome>")

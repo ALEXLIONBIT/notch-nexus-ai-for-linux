@@ -405,6 +405,21 @@ def main():
             srv.shutdown()
         return "crea, stato, scarica, modelli e scelte ok"
 
+    @check("warp")
+    def _():
+        # WARP per l'exit node: lo stato si legge senza password; su Linux lo script del servizio è sh valido
+        import subprocess, tempfile
+        from nexus import warp
+        st = warp.status()
+        assert {"on", "connected", "ready", "tailscale", "name", "exit"} <= set(st), st
+        assert "@USER@" in warp.POLKIT_JS and warp.HELPER in warp.UNIT_TXT
+        if not IS_WIN:
+            f = Path(tempfile.mkdtemp()) / "nexus-warp"
+            f.write_text(warp.HELPER_SH)
+            r = subprocess.run(["sh", "-n", str(f)], capture_output=True, text=True)
+            assert r.returncode == 0, r.stderr
+        return f"tailscale={st['tailscale']} warp installato={st['installed']} acceso={st['on']}"
+
     @check("deps_check")
     def _():
         from nexus import deps
