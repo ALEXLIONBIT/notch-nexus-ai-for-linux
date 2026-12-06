@@ -567,17 +567,33 @@ def _http(url, key="", body=None, timeout=4):
         raise RuntimeError(msg or f"HTTP {e.code}") from None
 
 
+def _home(url):
+    """Indirizzo di casa (rete Tailscale, rete locale, nome senza dominio): lì può esserci un tuo PC, non un servizio cloud."""
+    import ipaddress
+    from urllib.parse import urlparse
+    h = (urlparse(url).hostname or "").lower()
+    if not h or h in ("127.0.0.1", "localhost", "::1"):
+        return False
+    if "." not in h or h.endswith((".ts.net", ".local", ".lan", ".home")):
+        return True
+    try:
+        ip = ipaddress.ip_address(h)
+    except ValueError:
+        return False
+    return ip.is_private or ip in ipaddress.ip_network("100.64.0.0/10")
+
+
 def peers(providers):
     """Gli altri PC dove si può accendere WARP: i cervelli Ollama in rete (anche con la API key) e i PC della rete
     Tailscale con NEXUS. Ritorna [{id, name, url, key, status}]; il nome è quello in Tailscale (niente doppioni)."""
     import hashlib
     from concurrent.futures import ThreadPoolExecutor
     cands = []
-    for p in providers or []:
-        url = (p.get("base_url") or "").rstrip("/")
-        if p.get("kind") != "ollama" or not url or url.endswith("/v1") or any(h in url for h in ("127.0.0.1", "localhost")):
-            continue
-        cands.append((p.get("name") or url, url, p.get("api_key") or ""))
+    for p in providers or []:                 # Ollama o compatibili OpenAI (es. la API key del PC su :11436/v1)
+        url = (p.get("base_url") or "").strip().rstrip("/")
+        url = url[:-3] if url.endswith("/v1") else url
+        if url and _home(url):
+            cands.append((p.get("name") or url, url, p.get("api_key") or ""))
     me = _tailscale()
     from . import tailnet
     exe = tailnet.cli()

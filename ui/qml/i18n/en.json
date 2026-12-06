@@ -904,5 +904,8 @@
  "Manca l'app 1.1.1.1: premi Accendi e NEXUS te la fa installare.": "The 1.1.1.1 app is missing: press Turn on and NEXUS will have you install it.",
  "Ci passa anche il traffico del PC.": "The PC's own traffic goes through it too.",
  "Non riesco a leggere lo stato di WARP su quel PC: deve avere NEXUS acceso.": "I can't read the WARP state on that PC: it needs NEXUS running.",
- "Vuoi Tailscale e WARP insieme? Scegli un tuo PC qui sopra: sul telefono resta acceso Tailscale e internet esce dal PC attraverso WARP.": "Want Tailscale and WARP together? Pick one of your PCs above: Tailscale stays on on the phone and the internet goes out from the PC through WARP."
+ "Vuoi Tailscale e WARP insieme? Scegli un tuo PC qui sopra: sul telefono resta acceso Tailscale e internet esce dal PC attraverso WARP.": "Want Tailscale and WARP together? Pick one of your PCs above: Tailscale stays on on the phone and the internet goes out from the PC through WARP.",
+ "Cerco i tuoi PC…": "Looking for your PCs…",
+ "Cerca i PC": "Find PCs",
+ "Non trovo nessun tuo PC con WARP: il PC deve essere tra i cervelli (anche con la sua API key) con NEXUS acceso, poi premi Cerca i PC.": "I can't find any of your PCs with WARP: the PC must be among your brains (also with its API key) with NEXUS running, then press Find PCs."
 }

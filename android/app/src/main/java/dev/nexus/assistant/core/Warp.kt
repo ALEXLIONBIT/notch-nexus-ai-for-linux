@@ -40,15 +40,33 @@ object Warp {
 
     var text by mutableStateOf("")
     var working by mutableStateOf(false)
-    var found by mutableStateOf<List<Pc>>(emptyList())
+    var searching by mutableStateOf(false)
+    var found by mutableStateOf<List<Pc>>(emptyList())      // i PC che hanno risposto (con il loro nome in Tailscale)
 
-    /** I PC con NEXUS tra i cervelli Ollama che non sono questo telefono (il gateway del PC risponde lì). */
-    private fun brainPcs(): List<Pc> = Prefs.providers
-        .filter { it.kind == "ollama" && it.baseUrl.isNotBlank() && !it.baseUrl.trimEnd('/').endsWith("/v1") && !LocalOllama.isLocal(it) }
-        .distinctBy { it.baseUrl.trimEnd('/') }
-        .map { Pc(it.id, it.name.ifBlank { it.baseUrl }, it.baseUrl.trimEnd('/'), it.apiKey) }
+    /** Indirizzi di casa: rete Tailscale, rete locale o nome senza dominio (non i servizi cloud come OpenAI). */
+    private fun homeHost(url: String): Boolean {
+        val h = runCatching { java.net.URI(url.trim()).host }.getOrNull()?.lowercase() ?: return false
+        if (h == "127.0.0.1" || h == "localhost") return false
+        if (Ts.isTailnet(h) || !h.contains('.') || h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".home")) return true
+        val p = h.split(".").mapNotNull { it.toIntOrNull() }
+        return p.size == 4 && (p[0] == 10 || (p[0] == 172 && p[1] in 16..31) || (p[0] == 192 && p[1] == 168))
+    }
 
-    fun pcs(): List<Pc> = (brainPcs() + found).distinctBy { it.url }
+    private fun base(u: String) = u.trim().trimEnd('/').removeSuffix("/v1")
+
+    /** Dove potrebbe esserci un tuo PC: i cervelli a casa o in Tailscale (Ollama o compatibili OpenAI, anche con la API key
+     *  del PC) e i server di immagini e video. NEXUS (o il proxy della chiave) risponde all'indirizzo senza /v1. */
+    private fun candidates(): List<Pc> {
+        val out = Prefs.providers.filter { it.baseUrl.isNotBlank() && !LocalOllama.isLocal(it) && homeHost(it.baseUrl) }
+            .map { Pc(it.id, it.name.ifBlank { it.baseUrl }, base(it.baseUrl), it.apiKey) }.toMutableList()
+        if (Prefs.vidUrl.isNotBlank() && homeHost(Prefs.vidUrl))
+            out += Pc("url:" + base(Prefs.vidUrl), base(Prefs.vidUrl), base(Prefs.vidUrl), Prefs.vidKey.ifBlank { Images.brainFor(Prefs.vidUrl)?.apiKey ?: "" })
+        if (Prefs.imageUrl.isNotBlank() && homeHost(Prefs.imageUrl))
+            out += Pc("url:" + base(Prefs.imageUrl), base(Prefs.imageUrl), base(Prefs.imageUrl), Images.brainFor(Prefs.imageUrl)?.apiKey ?: "")
+        return out.distinctBy { it.url }
+    }
+
+    fun pcs(): List<Pc> = found
 
     /** Cosa hai scelto: l'id di un PC oppure PHONE (di base il primo PC, se c'è). */
     fun target(): String = Prefs.warpPc.takeIf { it == PHONE || pcs().any { p -> p.id == it } } ?: (pcs().firstOrNull()?.id ?: PHONE)
@@ -82,25 +100,32 @@ object Warp {
         }.getOrNull()
     }
 
-    /** Chiede ai tuoi PC quali altri PC con NEXUS vedono nella rete Tailscale (si aggiungono alla scelta). */
+    /** Cerca i tuoi PC: i candidati che rispondono a WARP (col nome che hanno in Tailscale), più gli altri PC con NEXUS
+     *  che quei PC vedono nella rete Tailscale. */
     suspend fun search() = withContext(Dispatchers.IO) {
-        val brains = brainPcs()
-        val brainNames = brains.mapNotNull { p -> pcStatus(p)?.optString("name")?.takeIf { it.isNotBlank() } }.toSet()
-        val out = mutableListOf<Pc>()
-        for (p in brains) {
-            val items = runCatching {
-                quick.newCall(req(p, "/nexus/warp/peers").build()).execute().use { r ->
-                    if (r.isSuccessful) JSONObject(r.body!!.string()).optJSONArray("items") else null
-                }
-            }.getOrNull() ?: continue
-            for (i in 0 until items.length()) {
-                val o = items.getJSONObject(i)
-                val name = o.optString("name"); val url = o.optString("url").trimEnd('/')
-                if (name.isBlank() || url.isBlank() || name in brainNames || out.any { it.name == name }) continue
-                out += Pc("net:$url", name, url, "")
+        searching = true
+        try {
+            val out = mutableListOf<Pc>()
+            for (c in candidates()) {
+                val st = pcStatus(c) ?: continue
+                val name = st.optString("name").ifBlank { c.name }
+                if (out.none { it.name == name }) out += c.copy(name = name)
             }
-        }
-        found = out
+            for (p in out.toList()) {
+                val items = runCatching {
+                    quick.newCall(req(p, "/nexus/warp/peers").build()).execute().use { r ->
+                        if (r.isSuccessful) JSONObject(r.body!!.string()).optJSONArray("items") else null
+                    }
+                }.getOrNull() ?: continue
+                for (i in 0 until items.length()) {
+                    val o = items.getJSONObject(i)
+                    val name = o.optString("name"); val url = o.optString("url").trimEnd('/')
+                    if (name.isBlank() || url.isBlank() || out.any { it.name == name }) continue
+                    out += Pc("net:$url", name, url, "")
+                }
+            }
+            found = out
+        } finally { searching = false }
     }
 
     private fun setPc(p: Pc, on: Boolean, self: Boolean? = null): JSONObject {

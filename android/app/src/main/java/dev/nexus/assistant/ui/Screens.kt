@@ -841,12 +841,15 @@ fun WarpSection() {
     Chips(listOf(W.PHONE) + pcs.map { it.id }, listOf(tr("Solo questo telefono")) + pcs.map { it.name }, target) {
         Prefs.warpPc = it; Prefs.save(); pcInfo = null
     }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        SoftButton(if (W.searching) tr("Cerco i tuoi PC…") else tr("Cerca i PC")) { if (!W.searching) scope.launch { runCatching { W.search() } } }
+    }
     if (pc == null) {
         Text(tr("WARP solo sul telefono, senza PC: lo fa l'app 1.1.1.1 di Cloudflare. NEXUS la apre, tu premi il tasto grande e NEXUS controlla che funzioni. Android tiene una sola VPN alla volta: mentre WARP è acceso, la VPN dell'app Tailscale si spegne."),
             color = th.inkSoft, fontSize = 12.sp)
         Text(tr("Vuoi Tailscale e WARP insieme? Scegli un tuo PC qui sopra: sul telefono resta acceso Tailscale e internet esce dal PC attraverso WARP."),
             color = Look.led, fontSize = 12.sp)
-        if (pcs.isEmpty()) Text(tr("Per uscire da un tuo PC aggiungilo in Cervello (Ollama sul PC con NEXUS, anche via Tailscale)."), color = th.inkSoft, fontSize = 12.sp)
+        if (pcs.isEmpty() && !W.searching) Text(tr("Non trovo nessun tuo PC con WARP: il PC deve essere tra i cervelli (anche con la sua API key) con NEXUS acceso, poi premi Cerca i PC."), color = th.inkSoft, fontSize = 12.sp)
         if (!W.oneApp(ctx)) Text(tr("Manca l'app 1.1.1.1: premi Accendi e NEXUS te la fa installare."), color = Look.led, fontSize = 12.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PrimaryButton(if (W.working) tr("Un momento…") else tr("Accendi")) { scope.launch { W.phoneOn(ctx) } }
