@@ -25,6 +25,20 @@ Con un clic diventa un **casco robot a schermo intero** con il volto a LED, comp
   giochi **Steam** per nome ("installami Portal 2", "avvia Counter-Strike 2")
 - **Azioni**: apre app, siti e cartelle, cerca sul web, riordina il desktop (con conferma e annulla), comandi da
   terminale (sempre con conferma), volume, batteria
+- **Usa le app per nome dei pulsanti** (Linux): legge pulsanti, campi e menu con l'accessibilità (AT-SPI) e li preme
+  o ci scrive senza foto dello schermo, molto più veloce e preciso; screenshot e OCR restano per le app che non li espongono
+- **Comandi istantanei**: "apri Firefox", "scorri giù", "nuova scheda", "volume al 40" partono subito, senza il modello
+- **Correzioni al volo**: mentre lavora sullo schermo di' "Ehi Nexus, no, l'altro" e la correzione entra nel compito in corso
+- **Comandi tu**: se muovi il mouse si mette in pausa, **Esc due volte** lo ferma (legge mouse e tastiera solo mentre
+  usa il PC, senza salvare niente). Su GNOME una cornice dice quando sta usando il computer
+- **Ti chiede prima** di inviare, pubblicare, comprare o cancellare, **anche in Automode** (riconosce le scritte dei
+  pulsanti: riduce gli errori, non li esclude)
+- **Spazi di lavoro** (GNOME): sa dove sta ogni finestra; "apri il browser" lo porta da te, "sposta la calcolatrice qui"
+- **Scarica app a voce**: "mi scarichi VLC" da Flathub (solo l'app con quel nome); per i siti come ChatGPT aggiunge un'app web
+- **Parlato continuo** (facoltativo, Personalizza o "parlato continuo"): parli senza parola di attivazione. Sente
+  tutto, quindi con TV o altre persone può fare cose non chieste
+- **Timer e promemoria**: "timer di 5 minuti", "ricordami tra un'ora di chiamare", "quanto manca?"; restano anche dopo un riavvio
+- **Ti indica dove cliccare** (GNOME): "dove attivo il tema scuro?" → cerchi, frecce e note sullo schermo
 - **Finestre**: "metti Firefox a destra e LibreOffice Writer a sinistra", massimizza, riduci, chiudi
   (tramite script KWin; le app non aperte vengono aperte da sole)
 - **Schermo sulla TV**: "condividi lo schermo sulla TV Cucina". Trova le TV in rete (Miracast, Chromecast) e usa
@@ -135,7 +149,7 @@ Ollama e il modello giusto per la tua scheda video) oppure **con un provider** (
 | Funzione | Linux | Windows |
 |---|---|---|
 | Mouse e tastiera | uinput (evdev) | SendInput (testo in Unicode, accenti ok) |
-| Finestre | script KWin / wmctrl | API Win32 |
+| Finestre | script KWin | GNOME: estensione «NEXUS notch»; altri: `wmctrl` |
 | App | file `.desktop`, Flathub | menu Start + app dello Store, **winget** |
 | Terminale | bash | **PowerShell** |
 | Leggere lo schermo | Spectacle + Tesseract | screenshot + **OCR integrato in Windows** |
@@ -216,9 +230,9 @@ Le chiavi API restano solo in `config.json` sul tuo PC, che non va mai su GitHub
 
 | Funzione | KDE Plasma | Linux Mint / altri desktop |
 |---|---|---|
-| Notch sempre sopra | layer-shell | finestra senza bordi in alto |
+| Notch | layer-shell in alto al centro, nascosto dalle finestre a schermo intero | GNOME: estensione nella barra a sinistra, nascosta a schermo intero; altri: finestra senza bordi in alto |
 | Finestre | script KWin | `wmctrl` |
-| Screenshot | Spectacle | gnome-screenshot / X11 |
+| Screenshot | Spectacle | GNOME: estensione «NEXUS notch»; altri: gnome-screenshot / X11 |
 | Scrivere testo | wl-clipboard | xclip |
 
 > Testato su CachyOS + KDE Plasma. Il supporto per Linux Mint è nuovo: se qualcosa non va, apri una issue.

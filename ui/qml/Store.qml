@@ -60,7 +60,11 @@ Item {
     // gli altri PC della rete dove si può accendere WARP (Personalizza → Tailscale → WARP → Dove)
     property var warpPeers: ({ items: [], searching: false, working: "", error: "" })
     property bool connected: nexus.connected
-    onConnectedChanged: if (connected) send("deps_get")
+    onConnectedChanged: if (connected) { send("deps_get"); send("look", { look: look }) }
+    // la faccina scelta, per chi la disegna fuori da qui (la pillola nella barra di GNOME)
+    readonly property var look: ({ led: led.toString(), accent: accentColor.toString(), eyeStyle: eyeStyle,
+        mouthStyle: mouthStyle, dotShape: dotShape, customEye: customEye, customMouth: customMouth, palette: ledPalette })
+    onLookChanged: if (connected) send("look", { look: look })
     property bool fullscreen: false
     property bool settingsOpen: false
     property bool happy: false
@@ -227,6 +231,10 @@ Item {
                 store.st = d.state; store.detail = d.detail || ""
                 break
             case "level": store.level = d.v; break
+            case "ui":
+                if (d.open === "chat") store.chatOpen = true
+                else if (d.open === "face") store.fullscreen = true
+                break
             case "transcript": store.transcript = d.text; break
             case "reply": store.reply = d.text; break
             case "say":

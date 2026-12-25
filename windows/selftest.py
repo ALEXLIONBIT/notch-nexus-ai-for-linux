@@ -64,7 +64,7 @@ class Ctx:
     def image(self, path):
         pass
 
-    def confirm(self, q):
+    def confirm(self, q, always=False):
         return True
 
 

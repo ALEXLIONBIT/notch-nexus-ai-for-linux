@@ -13,6 +13,7 @@ from .bus import Bus
 from .osys import IS_WIN, FROZEN, PACKAGED, APPIMAGE, RELEASE_PREFIX
 from . import desktops
 from . import tasks as T
+from .takeover import Watcher
 
 RELEASES = "https://api.github.com/repos/ALEXLIONBIT/notch-nexus-ai-for-linux/releases"
 
@@ -41,8 +42,8 @@ class Ctx:
     def image(self, path):
         self.n.bus.emit("image", path=path)
 
-    def confirm(self, question):
-        return self.n.confirm(question, self.task)
+    def confirm(self, question, always=False):
+        return self.n.confirm(question, self.task, always)
 
     def before_tool(self, name, args):
         return self.n.before_tool(self.task, name, args) if self.task is not None else ""
@@ -67,6 +68,8 @@ class Nexus:
         self.tasks_lock = threading.RLock()
         self.lanes = {}                        # memoria breve del cervello, una per desktop virtuale
         self.hands = T.Hands()                 # schermo/mouse/browser: un compito alla volta
+        self.takeover = Watcher(self.user_stop)  # mouse mosso = aspetta, Esc Esc = stop (solo mentre usa il PC)
+        self.controlling = False
         self.mic = threading.Lock()            # il microfono: un ascolto alla volta
         self.speech = threading.Lock()         # la voce: una risposta alla volta, le altre in coda
         self.speaking_task = None
@@ -100,6 +103,8 @@ class Nexus:
         self.brain = Brain(self.cfg, Tools(Ctx(self)), Ctx(self))
         if self.cfg.get("browser_mcp", True):
             threading.Thread(target=self.browser_start, daemon=True).start()
+        self.ears.on_heard = lambda audio, during: threading.Thread(
+            target=self.on_heard, args=(audio, during), daemon=True, name="heard").start()
         self.ears.start()
         try:                                    # porta per telefono/tablet (cervello + immagini)
             from . import gateway
@@ -118,11 +123,16 @@ class Nexus:
         threading.Thread(target=self.update_check, daemon=True).start()
         threading.Thread(target=self.deps_check, daemon=True).start()
         self.set_state("idle", self._idle_text())
+        from . import reminders
+        reminders.service(self)                   # riprende i timer salvati
         print("NEXUS pronto.")
+        self.brain.warm()
         if not FROZEN:
             threading.Event().wait()          # nell'app Windows il backend gira in un thread e la UI tiene vivo il processo
 
     def _idle_text(self):
+        if self.cfg.get("continuous") and self.cfg.get("wake_enabled"):
+            return "Parlato continuo: ti ascolto"
         w = ("Ehi " + (self.cfg.get("agent_name") or "Nexus")) if self.cfg["wake_word"] == "name" \
             else self.cfg["wake_word"].replace("_", " ").title()
         if self.ears and self.ears.stream is None:
@@ -147,6 +157,8 @@ class Nexus:
         self.bus.emit("browser_mcp", **self.bmcp_status)
         if self.agents is not None:
             self.bus.emit("agents", list=self.agents.list())
+        if getattr(self, "look", None):
+            self.bus.emit("look", look=self.look)
 
     # ---------- comandi dalla UI ----------
     def on_command(self, msg):
@@ -168,6 +180,11 @@ class Nexus:
                 p["ev"].set()
         elif t == "stop":
             self.stop()
+        elif t == "ui":                                # l'estensione di GNOME chiede all'interfaccia di aprire chat o casco
+            self.bus.emit("ui", open=msg.get("open", ""))
+        elif t == "look":                              # la faccina scelta nell'interfaccia, per la barra di GNOME
+            self.look = msg.get("look")
+            self.bus.emit("look", look=self.look)
         elif t == "transcribe_file" and self.stt:     # per i test: trascrive un wav 16 kHz mono
             import time, wave
             import numpy as np
@@ -208,8 +225,8 @@ class Nexus:
                 VoiceMatcher().clear()
             self.bus.emit("wake_voice", ready=False, step=0, text="Registrazione cancellata.")
         elif t == "wake_voice_status":
-            from .wakevoice import DIR
-            self.bus.emit("wake_voice", ready=len(list(DIR.glob("clip*.npy"))) >= 2 if DIR.exists() else False, step=0, text="")
+            from .wakevoice import usable
+            self.bus.emit("wake_voice", ready=len(usable()) >= 2, step=0, text="")
         elif t == "perms_status":
             from . import perms
             self.bus.emit("perms", **perms.status(self.ears), text="")
@@ -702,6 +719,7 @@ class Nexus:
         self._wake_save(name, clips)
 
     def _wake_clips(self, name):
+        from .wakevoice import saturated, _trim
         clips = []
         tries = 0
         while len(clips) < 3 and tries < 6:
@@ -711,9 +729,16 @@ class Nexus:
             self.set_state("listening", f"Di' “Ehi {name}”")
             self.voice.beep("wake")
             a = self.ears.record(wait=4.0, silence=0.5, max_s=4.0)
-            if a is None or not 0.35 <= len(a) / 16000 <= 4.0:
-                self.bus.emit("wake_voice", ready=False, step=len(clips) + 1, text="Non ti ho sentito, riprova.")
-                time.sleep(1.0)
+            problem = ""
+            if a is None or len(_trim(a)) / 16000 < 0.35:
+                problem = "Non ti ho sentito, riprova."
+            elif saturated(a):
+                problem = "Il microfono è troppo alto e distorce: abbassa il volume del microfono e riprova."
+            elif len(_trim(a)) / 16000 > 2.5:
+                problem = f"Troppo lungo: di' solo “Ehi {name}”."
+            if problem:
+                self.bus.emit("wake_voice", ready=False, step=len(clips) + 1, text=problem)
+                time.sleep(2.0)
                 continue
             clips.append(a)
             time.sleep(0.5)
@@ -933,6 +958,8 @@ class Nexus:
         """Parola di attivazione sentita. `during` = mentre NEXUS parlava: smette subito di parlare."""
         if during or self.speech.locked():
             self.voice.stop()
+        if self.brain is not None:
+            self.brain.warm()                          # intanto che parli, il modello torna in memoria
         name = self.cfg.get("agent_name") or "Nexus"
         rest = (text or "").strip()
         if rest and rest != "…" and T.is_stop(rest, name):
@@ -1005,7 +1032,26 @@ class Nexus:
                 notes.append(f"[file allegato: {p} ({p.stat().st_size // 1024} KB): usa i tool sui file se serve]")
         return notes, images
 
-    def _spawn(self, text, files=None):
+    def on_heard(self, audio, during=False):
+        """Parlato continuo: una frase sentita senza parola di attivazione."""
+        if self.stt is None or self.brain is None:
+            return
+        try:
+            text = self.stt.transcribe(audio)
+        except Exception as e:
+            print("parlato continuo:", e)
+            return
+        name = self.cfg.get("agent_name") or "Nexus"
+        if during:                             # NEXUS stava parlando: vale solo "basta", il resto è la sua voce
+            if T.is_stop(text, name):
+                self.stop_command(text)
+            return
+        if T.is_noise(text):
+            return
+        self.brain.warm()
+        self._spawn(text, overheard=True)
+
+    def _spawn(self, text, files=None, overheard=False):
         """Nuovo compito, anche se un altro sta già lavorando (in parallelo)."""
         if self.brain is None:
             return
@@ -1028,6 +1074,7 @@ class Nexus:
             task = T.Task(shown, desktops.current(), images)
             task.prompt = ((text or "Guarda l'allegato.") + "\n\n" + "\n".join(notes)) if files else None
             task.ctx = Ctx(self, task)
+            task.overheard = overheard
             first = not self.tasks
             self.tasks[task.id] = task
         if first:
@@ -1085,12 +1132,68 @@ class Nexus:
                 if name in BLIND:
                     return ("SKIP:Non l'ho fatto: hai aspettato un altro compito o il cambio di desktop e lo schermo "
                             "può essere cambiato. Guarda di nuovo lo schermo (look_screen) e poi rifai l'azione.")
+        if name in T.SCREEN or name.startswith("browser_"):
+            self.take_control()
+            if name in T.CONTROLS and self.takeover.busy():
+                self.task_step(task, "✋", "Hai il mouse: aspetto che ti fermi")
+                self.takeover.wait_idle(lambda: task.cancelled)
+                if name in BLIND:
+                    return ("SKIP:Non l'ho fatto: l'utente ha usato il mouse e lo schermo può essere cambiato. "
+                            "Guarda di nuovo (ui_elements o look_screen) e poi continua.")
         if name in T.OPENERS and task.desktop:
             try:
                 desktops.follow(task.desktop, T.window_hints(name, args, self.cfg))
             except Exception as e:
                 print("finestre sul desktop del compito:", e)
         return ""
+
+    # ---------- il controllo del PC ----------
+    def take_control(self):
+        """NEXUS sta per usare il PC: si vede sullo schermo e il mouse vero torna a comandare."""
+        if self.controlling:
+            return
+        self.controlling = True
+        if self.cfg.get("takeover", True):
+            self.takeover.start()
+        self.bus.emit("control", on=True, stop_keys=self.takeover.active)
+
+    def release_control(self):
+        if self.controlling and self.hands.owner is None:
+            self.controlling = False
+            self.takeover.stop()
+            self.bus.emit("control", on=False, stop_keys=False)
+
+    def user_stop(self):
+        """Esc due volte mentre NEXUS usa il PC."""
+        self.stop()
+        self.bus.emit("step", icon="■", text="Fermato con Esc")
+
+    def instant_command(self, text, task):
+        """Le frasi semplici senza passare dal modello. None = non è un comando istantaneo."""
+        if not self.cfg.get("instant_commands", True) or task.attachments:
+            return None
+        from . import instant
+        from .tools import REGISTRY
+        m = instant.match(text, self.cfg.get("agent_name") or "", self.cfg)
+        if m is None or (REGISTRY and m[0] not in REGISTRY):
+            return None
+        name, args, reply = m
+        if self.before_tool(task, name, args).startswith("SKIP:") or task.cancelled:
+            return ""
+        res = self.brain.tools.call(name, args, task.ctx)
+        self.brain.log_steps_add(task, name, args, res.text)
+        if reply is None or res.text.startswith(("Errore", "NON eseguito", "Non ", "L'utente", "Installazione non", "In quale", "Quale")):
+            return res.text                        # reply None: la risposta è il risultato (es. quanto manca)
+        return reply
+
+    def correct(self, text, skip):
+        """"No, l'altro" mentre un compito sta usando il PC: la correzione entra in quel compito."""
+        target = self.hands.owner
+        if target is None or target is skip or target.cancelled:
+            return False
+        target.corrections.append(text)
+        self.task_step(target, "✏️", f"Correzione: {text[:60]}")
+        return True
 
     def _settle(self):
         """Stato del notch quando una parte finisce: ascolta/parla hanno la precedenza, poi i compiti, poi riposo."""
@@ -1170,17 +1273,34 @@ class Nexus:
                     self._emit_tasks()
                 self.bus.emit("transcript", text=text)
                 self._chat_add("user", text, task)
+                if turn == 0 and not task.attachments and T.is_correction(text) and self.correct(text, task):
+                    self._chat_add("assistant", "Correzione presa.", task)
+                    if self.voice:
+                        self.voice.beep("wake")
+                    break
                 quick = self.quick_command(text)
-                if quick:                              # comandi istantanei, senza passare dal cervello
-                    self._chat_add("assistant", quick, task)
-                    self.bus.emit("reply", text=quick)
-                    self.say(task, quick)
+                if quick is None and turn == 0:
+                    quick = self.instant_command(text, task)
+                    if quick is not None:               # il cervello deve saperlo ("rifallo", "torna indietro")
+                        with self.brain.lock:
+                            lane["history"] = (list(lane.get("history") or []) +
+                                               [{"role": "user", "content": text},
+                                                {"role": "assistant", "content": quick or "Fatto."}])[-12:]
+                            lane["last"] = time.time()
+                if quick is not None:                  # comandi istantanei, senza passare dal cervello
+                    self._chat_add("assistant", quick or "Fatto.", task)
+                    self.bus.emit("reply", text=quick or "Fatto.")
+                    self.say(task, quick)               # le azioni mute (scorri, copia…) restano mute
                     break
                 self._busy_state("thinking", "Penso…")
                 t0 = time.time()
+                if task.overheard and prompt is None:
+                    prompt = text + T.OVERHEARD_HINT
                 reply = self.brain.run(prompt or text, task, lane,
                                        images=task.attachments if turn == 0 else None, others=self._others(task))
                 prompt = None
+                if task.overheard and T.is_ignored(reply):      # non diceva a lui: non risponde
+                    break
                 self.log_chat(text, reply, time.time() - t0, task)
                 self._chat_add("assistant", reply, task)
                 if task.cancelled:
@@ -1202,6 +1322,7 @@ class Nexus:
                 pass
         finally:
             self.hands.release(task)
+            self.release_control()
             with self.tasks_lock:
                 self.tasks.pop(task.id, None)
                 empty = not self.tasks
@@ -1319,8 +1440,9 @@ class Nexus:
                 except Exception as e:
                     self.say(None, str(e))
 
-    def confirm(self, question, task=None):
-        if self.cfg.get("auto_mode"):                       # automode: niente domande
+    def confirm(self, question, task=None, always=False):
+        """always: inviare, cancellare, pagare, pubblicare si chiedono anche in Automode (guard.py)."""
+        if self.cfg.get("auto_mode") and not always:        # automode: niente domande
             self.bus.emit("step", icon="⚡", text="Automode: procedo")
             return True
         with self.confirm_lock:                             # una domanda alla volta, anche con più compiti
@@ -1355,6 +1477,7 @@ class Nexus:
             listener.join(3)
             self.pending.pop(cid, None)
             self.bus.emit("confirm", id=None, text="")
+            self.takeover.forget()                          # il mouse mosso per rispondere non mette in pausa
             self._busy_state("acting", "Procedo…" if p["ok"] else "Annullato")
             return p["ok"] and not (task is not None and task.cancelled)
 

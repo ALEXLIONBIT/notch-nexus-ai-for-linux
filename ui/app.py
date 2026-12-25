@@ -2,13 +2,18 @@
 """NEXUS UI: notch in alto + faccia robot a schermo intero (PySide6 di sistema + layer-shell)."""
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
 HERE = Path(os.environ.get("NEXUS_UI_DIR") or Path(__file__).resolve().parent)
 LAYER_QML = Path("/usr/lib/qt6/qml/org/kde/layershell")
+# GNOME non ha il layer-shell (anche se i file di KDE sono installati) e non lascia piazzare le finestre Wayland
+GNOME = "GNOME" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper()
+if GNOME and os.environ.get("DISPLAY"):
+    os.environ["QT_QPA_PLATFORM"] = "xcb"
 # nell'AppImage il Qt incluso non può caricare il layer-shell di sistema (versioni diverse): finestre normali
-USE_LAYER = os.environ.get("XDG_SESSION_TYPE") == "wayland" and LAYER_QML.exists() \
+USE_LAYER = os.environ.get("XDG_SESSION_TYPE") == "wayland" and LAYER_QML.exists() and not GNOME \
     and os.environ.get("NEXUS_NO_LAYERSHELL") != "1" and not getattr(sys, "frozen", False)
 if USE_LAYER:
     os.environ["QT_WAYLAND_SHELL_INTEGRATION"] = "layer-shell"
@@ -20,6 +25,18 @@ from PySide6.QtNetwork import QTcpSocket, QAbstractSocket  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
 
 PORT = int(os.environ.get("NEXUS_PORT", "8765"))
+
+
+def shell_notch():
+    """Su GNOME, se l'estensione della barra è attiva il notch è lì: la finestra del notch non serve."""
+    if not GNOME:
+        return False
+    try:
+        r = subprocess.run(["gnome-extensions", "info", "nexus-notch@nexus"], capture_output=True, text=True,
+                           timeout=5, env={**os.environ, "LC_ALL": "C"})
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return "State: ACTIVE" in r.stdout
 
 
 class Bridge(QObject):
@@ -179,9 +196,9 @@ class WindowKeeper(QObject):
     "scompare", KDE chiude le superfici del notch e al ritorno nessuno le ricreava (NEXUS rispondeva ma
     non si vedeva più). Si attiva quando cambiano gli schermi, al risveglio e con un controllo ogni 10 s."""
 
-    def __init__(self, app, root):
+    def __init__(self, app, root, shell_notch=False):
         super().__init__()
-        self.app, self.root = app, root
+        self.app, self.root, self.shell_notch = app, root, shell_notch
         self.misses = 0
         self.last = 0.0
         self.soon = QTimer(self, singleShot=True, interval=2000, timeout=self.revive)
@@ -223,6 +240,8 @@ class WindowKeeper(QObject):
         self.misses = 0
 
     def check(self):
+        if self.shell_notch:
+            return                                       # il notch è nella barra di GNOME
         notch, face = self._win("nexusNotch"), self._win("nexusFace")
         if notch is None:
             return
@@ -256,12 +275,14 @@ def main():
     engine.rootContext().setContextProperty("clip", clip)
     tr = Tr()
     engine.rootContext().setContextProperty("tr", tr)
+    in_shell = shell_notch()
+    engine.rootContext().setContextProperty("shellNotch", in_shell)
     engine.addImportPath(str(HERE / "qml"))
     main_qml = "MainLayer.qml" if USE_LAYER else "MainPlain.qml"
     engine.load(QUrl.fromLocalFile(str(HERE / "qml" / main_qml)))
     if not engine.rootObjects():
         sys.exit(1)
-    keeper = WindowKeeper(app, engine.rootObjects()[0])   # noqa: F841  (deve restare vivo)
+    keeper = WindowKeeper(app, engine.rootObjects()[0], in_shell)   # noqa: F841  (deve restare vivo)
     sys.exit(app.exec())
 
 

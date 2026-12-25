@@ -8,6 +8,7 @@ import time
 
 from . import tool, ToolResult
 from ..config import CACHE
+from .. import gnome
 from ..osys import IS_WIN, run
 
 
@@ -24,6 +25,7 @@ def screenshot():
     X11 in generale e Windows: Pillow (ImageGrab, schermo principale)."""
     import shutil
     path = CACHE / "screen.png"
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.unlink(missing_ok=True)
     if not IS_WIN:
         from ..osys import fix_gui_env
@@ -33,6 +35,12 @@ def screenshot():
         from PIL import ImageGrab
         ImageGrab.grab().save(path)
         return path
+    if gnome.available():                             # GNOME: lo screenshot lo fa l'estensione, senza finestre
+        shutil.copyfile(gnome.screenshot(), path)
+        return path
+    if gnome.is_gnome() and os.environ.get("XDG_SESSION_TYPE") == "wayland":
+        raise RuntimeError("su GNOME lo screenshot lo fa l'estensione «NEXUS notch», che non è caricata: "
+                           "attivala, poi esci dalla sessione e rientra")
     tries = []
     if shutil.which("spectacle"):
         tries.append(["spectacle", "-b", "-n", "-f", "-o", str(path)])

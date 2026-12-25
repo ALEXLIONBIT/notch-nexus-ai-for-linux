@@ -33,10 +33,16 @@ DEFAULTS = {
     "ollama_host": "http://127.0.0.1:11434",
     "model": "qwen3.5:4b",               # entra tutto in una GPU da 6 GB
     "num_ctx": 16384,
+    "light_tools": True,            # modello su questo PC: solo gli strumenti che servono alla richiesta (toolset.py)
     # llama.cpp: modelli che Ollama non sa far girare (li sposta qui da solo, vedi llamacpp.py)
     "llamacpp_models": [],
     "llamacpp_bin": "",                  # un llama-server tuo (vuoto = quello scaricato da NEXUS)
     "max_steps": 12,
+    "screen_max_steps": 30,              # quando usa un'app passo per passo ne servono di più
+    # controllo del PC
+    "confirm_sensitive": True,           # inviare, cancellare, pagare, pubblicare si chiedono anche in Automode
+    "takeover": True,                    # mouse mosso = aspetta, Esc due volte = stop
+    "instant_commands": True,            # "apri Firefox", "scorri giù"… senza passare dal modello
     "memory_minutes": 5,
     # provider: dove gira il cervello (vedi providers.py). Vuoto = Ollama locale con "model".
     "providers": [],
@@ -82,6 +88,7 @@ DEFAULTS = {
     "wake_model": "base",                # Whisper per sentire il nome: tiny (veloce) | base | small (preciso)
     "wake_threshold": 0.5,
     "wake_enabled": True,
+    "continuous": False,             # parlato continuo: ogni frase va a NEXUS, senza parola di attivazione
     "stt_model": "large-v3-turbo",
     "stt_device": "auto",            # auto | cuda | cpu
     "language": "auto",                  # auto = lingua del sistema operativo (vedi i18n.py)
@@ -137,7 +144,7 @@ class Config(dict):
             CONFIG_FILE.write_text(json.dumps(dict(self), indent=2, ensure_ascii=False), encoding="utf-8")
 
     def public(self):
-        keys = ["model", "wake_word", "agent_name", "personality", "browser_mcp", "wake_model", "wake_sensitivity", "wake_threshold", "wake_enabled", "voice", "voice_speed",
+        keys = ["model", "wake_word", "agent_name", "personality", "browser_mcp", "wake_model", "wake_sensitivity", "wake_threshold", "wake_enabled", "continuous", "voice", "voice_speed",
                 "robot_strength", "language", "screen_scale", "browser", "auto_mode", "provider", "stt_mode", "stt_provider",
                 "stt_remote_model", "stt_model", "image_mode", "image_provider", "image_service", "image_url", "image_model", "image_res", "image_upscale",
                 "video_mode", "video_provider", "video_service", "video_url", "video_model", "video_res", "video_upscale",

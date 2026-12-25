@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import threading
 import time
+from datetime import datetime, timedelta
 import urllib.request
 from pathlib import Path
 
@@ -205,21 +206,50 @@ def notify(title, text):
         print("notifica non riuscita:", e)
 
 
-@tool("reminder", "Imposta un promemoria: tra N minuti mostra una notifica (e NEXUS lo dice a voce).",
-      {"minutes": {"type": "number"}, "text": {"type": "string"}}, ["minutes", "text"])
-def reminder(ctx, minutes, text):
-    secs = max(5, int(float(minutes) * 60))
-
-    def fire():
-        time.sleep(secs)
-        notify("Promemoria", text)
+@tool("reminder", "Imposta un timer o un promemoria: tra `minutes` minuti, oppure all'ora `at` (HH:MM). "
+      "Allo scadere NEXUS lo dice a voce.",
+      {"minutes": {"type": "number"}, "text": {"type": "string"}, "at": {"type": "string", "description": "HH:MM"}},
+      ["text"])
+def reminder(ctx, text="timer", minutes=None, at=""):
+    from .. import reminders
+    if at:
         try:
-            ctx.n.say(None, f"Promemoria: {text}")      # in coda alle altre risposte, non sopra
-        except Exception:
-            pass
-    threading.Thread(target=fire, daemon=True).start()
-    ctx.step("⏰", f"Promemoria tra {minutes} min")
-    return f"Ok, tra {minutes} minuti ti ricordo: {text}."
+            hour, minute = (int(x) for x in str(at).replace(".", ":").split(":")[:2])
+            when = datetime.now().replace(hour=hour, minute=minute, second=0, microsecond=0)
+        except ValueError:
+            return "Errore: l'ora va scritta come HH:MM."
+        if when <= datetime.now():
+            when += timedelta(days=1)
+        seconds = (when - datetime.now()).total_seconds()
+    elif minutes is not None:
+        seconds = max(5, float(minutes) * 60)
+    else:
+        return "Errore: tra quanti minuti, o a che ora?"
+    item = reminders.service(ctx.n).add(seconds, text)
+    ctx.step("⏰", reminders.describe(item))
+    return f"Ok, segnato: {reminders.describe(item)}."
+
+
+@tool("list_reminders", "Timer e promemoria ancora in attesa, e quanto manca.")
+def list_reminders(ctx):
+    from .. import reminders
+    items = reminders.service(ctx.n).pending()
+    if not items:
+        return "Non ci sono timer o promemoria."
+    return "; ".join(reminders.describe(i) for i in items) + "."
+
+
+@tool("cancel_reminder", "Annulla un timer o promemoria: `text` = una parola che contiene, 'tutti' per tutti, "
+      "vuoto se ce n'è uno solo.", {"text": {"type": "string"}})
+def cancel_reminder(ctx, text=""):
+    from .. import reminders
+    service = reminders.service(ctx.n)
+    gone = service.cancel(text)
+    if gone:
+        return "Annullato: " + ", ".join(i["text"] for i in gone) + "."
+    if not service.pending():
+        return "Non ci sono timer o promemoria."
+    return "Quale annullo? Ci sono: " + "; ".join(reminders.describe(i) for i in service.pending()) + "."
 
 
 # ---------------------------------------------------------------- web
@@ -287,6 +317,23 @@ def processes(ctx):
     return "\n".join(f"{n} (pid {pid}): {mb:.0f} MB" for mb, n, pid in procs[:12])
 
 
+def _close_windows(gnome, name, app_name=""):
+    """Chiude (come con la X) le finestre del programma; se il nome è solo nel titolo, soltanto quella in primo piano."""
+    from .windows import _norm
+    words = _norm(name).split()
+
+    def hit(text):
+        return bool(words) and all(x in _norm(text) for x in words)
+    ws = gnome.windows()                         # dal basso verso l'alto
+    found = [w for w in ws if hit(w["app"])]
+    if not found and app_name:                   # "Cloudflare" → la finestra dell'app, non la pagina nel browser
+        found = [w for w in ws if _norm(w["title"]) == _norm(app_name)]
+    if not found:
+        titled = [w for w in ws if hit(w["title"])]
+        found = [w for w in titled if w["active"]][:1] or titled[-1:]
+    return [w["title"] for w in found if gnome.action(w["id"], "close")]
+
+
 @tool("close_program", "Chiude un programma per nome (es. 'firefox').", {"name": {"type": "string"}}, ["name"])
 def close_program(ctx, name):
     if not ctx.confirm(f"Chiudo {name}? Il lavoro non salvato potrebbe andare perso."):
@@ -305,6 +352,13 @@ def close_program(ctx, name):
             except Exception:
                 pass
         return "Chiuso." if found else f"Non ho trovato {name} in esecuzione."
+    from .. import gnome
+    if gnome.available():                        # la finestra ha il nome che si vede, il processo spesso no
+        from .apps import find_app               # ("Cloudflare One Client" è il processo warp-taskbar)
+        app = find_app(name, ctx.cfg)
+        closed = _close_windows(gnome, name, app["name"] if app else "")
+        if closed:
+            return "Chiuso: " + ", ".join(f"“{t}”" for t in closed) + "."
     r = _run("pkill", "-f", "-i", name)
     return "Chiuso." if r.returncode == 0 else f"Non ho trovato {name} in esecuzione."
 
@@ -312,7 +366,7 @@ def close_program(ctx, name):
 @tool("power", "Blocca lo schermo, sospende, riavvia o spegne il PC.",
       {"action": {"type": "string", "enum": ["blocca", "sospendi", "riavvia", "spegni"]}}, ["action"])
 def power(ctx, action):
-    if action != "blocca" and not ctx.confirm(f"Vuoi davvero {action} il PC?"):
+    if action != "blocca" and not ctx.confirm(f"Vuoi davvero {action} il PC?", always=bool(ctx.cfg.get("continuous"))):
         return "Annullato."
     ctx.step("⏻", action.capitalize())
     if IS_WIN:

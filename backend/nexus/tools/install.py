@@ -5,8 +5,8 @@ import shutil
 import subprocess
 import urllib.parse
 import urllib.request
-
 import re
+from pathlib import Path
 
 from . import tool
 from .apps import find_app
@@ -70,6 +70,54 @@ def _flatpak_installed():
     return [l.split("\t") for l in out.splitlines() if "\t" in l]
 
 
+def _words(text):
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", text.lower()).split())
+
+
+def _pick(wanted, rows):
+    """La riga di Flathub che è DAVVERO l'app chiesta, o None. Mai "la più somigliante": "ChatGPT" non c'è e
+    con la somiglianza si installava un'altra app (in Automode anche senza chiedere)."""
+    w = _words(wanted)
+    if not w:
+        return None
+
+    def rank(row):
+        app_id, name = row[0], _words(row[1])
+        if name == w or name.replace(" ", "") == w.replace(" ", ""):
+            return 0
+        if _words(app_id.split(".")[-1]) == w:           # "Chrome" → com.google.Chrome
+            return 1
+        return 2 if name.startswith(w + " ") else None     # "OBS" → "OBS Studio"
+    good = [(rank(r), n, r) for n, r in enumerate(rows) if rank(r) is not None]
+    return min(good)[2] if good else None
+
+
+PRETTY = {"chatgpt": "ChatGPT", "youtube": "YouTube", "whatsapp": "WhatsApp", "github": "GitHub", "tiktok": "TikTok",
+          "linkedin": "LinkedIn", "youtube music": "YouTube Music", "whatsapp web": "WhatsApp Web"}
+
+
+def _web_shortcut(ctx, wanted, url, folder=None):
+    """Per i siti senza app: un'icona tra le applicazioni che li apre in una finestra a sé (con Chrome e simili)."""
+    key = _words(wanted)
+    title = PRETTY.get(key, key.title())
+    if not ctx.confirm(f"Su Flathub non c'è un'app {title}. La aggiungo come app web di {url}?",
+                       always=bool(ctx.cfg.get("continuous"))):
+        return "L'utente non ha voluto aggiungerla."
+    folder = folder or Path.home() / ".local/share/applications"
+    folder.mkdir(parents=True, exist_ok=True)
+    chrome = next((c for c in ("google-chrome-stable", "google-chrome", "chromium", "brave", "microsoft-edge-stable")
+                   if shutil.which(c)), None)
+    command = f"{chrome} --app=https://{url}" if chrome else f"xdg-open https://{url}"
+    entry = ["[Desktop Entry]", "Type=Application", f"Name={title}", f"Exec={command}",
+             f"Icon={chrome or 'web-browser'}", "Categories=Network;"]
+    if chrome:
+        entry.append(f"StartupWMClass=chrome-{url.split('/')[0]}__-Default")
+    (folder / f"nexus-web-{key.replace(' ', '-')}.desktop").write_text("\n".join(entry) + "\n", encoding="utf-8")
+    ctx.step("⬇️", f"Aggiunta l'app web {title}")
+    return (f"{title} non ha un'app da scaricare: ho aggiunto l'app web tra le applicazioni. "
+            f"Si apre con 'apri {title}'.")
+
+
 @tool("check_app", "Controlla se un programma è installato sul PC (es. Steam, Spotify, OBS).",
       {"name": {"type": "string"}}, ["name"])
 def check_app(ctx, name):
@@ -95,16 +143,20 @@ def install_app(ctx, name):
     out = subprocess.run(["flatpak", "search", "--columns=application,name,description", name],
                          capture_output=True, text=True, timeout=60).stdout
     rows = [l.split("\t") for l in out.splitlines() if l.count("\t") >= 1]
-    if not rows:
-        return f"Non ho trovato '{name}' su Flathub."
-    names = [r[1] for r in rows]
-    best = difflib.get_close_matches(name, names, n=1, cutoff=0.0)
-    row = rows[names.index(best[0])] if best else rows[0]
+    row = _pick(name, rows)
+    if row is None:
+        from .apps import SITES
+        url = SITES.get(_words(name))
+        if url:
+            return _web_shortcut(ctx, name, url)
+        near = ", ".join(r[1] for r in rows[:3])
+        return (f"Non ho trovato '{name}' su Flathub" + (f" (ci sono solo: {near})" if near else "")
+                + ". Non ho installato niente.")
     app_id, app_name = row[0], row[1]
     for installed_id, _ in _flatpak_installed():
         if installed_id == app_id:
             return f"{app_name} è già installato."
-    if not ctx.confirm(f"Installo {app_name} da Flathub?"):
+    if not ctx.confirm(f"Installo {app_name} da Flathub?", always=bool(ctx.cfg.get("continuous"))):
         return "L'utente non ha voluto installarlo."
     ctx.step("⬇️", f"Installo {app_name} (può volerci qualche minuto)")
     r = subprocess.run(["flatpak", "install", "--user", "-y", "--noninteractive", "flathub", app_id],

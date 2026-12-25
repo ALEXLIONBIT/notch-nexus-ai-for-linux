@@ -24,6 +24,10 @@ class Ears:
         self.vad = None
         self.spotter = None            # wake_word "name": il nome scelto dall'utente (vedi wakename.py)
         self._seg = None               # frase in corso (modalità nome)
+        self.on_heard = None           # parlato continuo: chi riceve le frasi (audio, mentre_parlava)
+        self._talk = None              # frase in corso (parlato continuo)
+        self._floor = 200.0            # rumore di fondo senza la voce
+        self._muted_at = 0.0
         self.load_wakeword()
 
     # ---------- wake word ----------
@@ -101,11 +105,20 @@ class Ears:
 
     def _loop(self):
         last_level = 0.0
+        clipped, warned = collections.deque(maxlen=375), False      # gli ultimi 30 s
         while True:
             chunk = self.q.get()
             rms = float(np.sqrt(np.mean(chunk.astype(np.float32) ** 2)))
+            if not warned and not self.muted:          # la voce di NEXUS dalle casse non conta
+                clipped.append(np.mean(np.abs(chunk.astype(np.int32)) > 32000) > 0.05)
+                if sum(clipped) >= 25:                 # ~2 secondi tagliati in mezzo minuto: non è un colpo isolato
+                    warned = True
+                    msg = "Il microfono è troppo alto e distorce: abbassane il volume, altrimenti non ti sento bene."
+                    print(msg)
+                    self.bus.emit("log", text=msg)
             rec = self._rec
             if rec is not None:
+                self._talk = None
                 self._feed_record(rec, chunk, rms)
                 now = time.time()
                 if now - last_level > 0.05:
@@ -115,6 +128,9 @@ class Ears:
             self.preroll.append(chunk)
             # rumore di fondo (media lenta)
             self.noise = 0.98 * self.noise + 0.02 * min(rms, 20000)
+            if self.cfg.get("continuous") and self.cfg["wake_enabled"] and self.on_heard is not None:
+                self._converse(chunk, rms)
+                continue
             # anche mentre NEXUS parla: "Ehi Nexus basta" lo interrompe (e "Ehi Nexus, …" lo zittisce e ascolta)
             if self.spotter is not None:
                 if self.cfg["wake_enabled"]:
@@ -132,6 +148,33 @@ class Ears:
                 self.oww.reset()
                 self.preroll.clear()          # niente "Hey Jarvis" nella frase
                 self._call_wake(None, None, self.muted)
+
+    # ---------- parlato continuo ----------
+    def _converse(self, chunk, rms):
+        """Raccoglie le frasi intere (finisce dopo ~1 s di silenzio) e le passa a on_heard."""
+        if self.muted:
+            self._muted_at = time.time()
+        p = self.vad.predict(chunk, frame_size=640) if self.vad is not None else (1.0 if rms > 500 else 0.0)
+        voice = p > 0.6 and rms > max(self._floor * 1.6, 300)
+        if p < 0.3:                                        # il rumore si misura solo quando nessuno parla
+            self._floor = 0.97 * self._floor + 0.03 * min(rms, 20000)
+        talk = self._talk
+        if voice:
+            if talk is None:                               # con mezzo secondo prima, per non perdere l'attacco
+                talk = self._talk = {"buf": list(self.preroll)[-7:-1], "voiced": 0, "quiet": 0, "during": False}
+            talk["voiced"] += 1
+            talk["quiet"] = 0
+        elif talk is not None:
+            talk["quiet"] += 1
+        if talk is None:
+            return
+        talk["buf"].append(chunk)
+        talk["during"] = talk["during"] or time.time() - self._muted_at < 0.6
+        step = CHUNK / RATE
+        if talk["quiet"] * step > 0.9 or len(talk["buf"]) * step > 20:
+            self._talk = None
+            if talk["voiced"] * step >= 0.4:               # un colpo o un clic non sono una frase
+                self.on_heard(np.concatenate(talk["buf"]), talk["during"])
 
     # ---------- parola di attivazione = nome ----------
     def _spot_name(self, chunk, rms):

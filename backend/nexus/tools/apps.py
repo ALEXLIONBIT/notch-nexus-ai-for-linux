@@ -173,6 +173,14 @@ def list_browsers():
     return sorted(found.values(), key=lambda b: b["name"].lower())
 
 
+def _default_browser():
+    try:
+        return subprocess.run(["xdg-settings", "get", "default-web-browser"], capture_output=True, text=True,
+                              timeout=3).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
 def open_in_browser(ctx, url):
     """Apre l'url nel browser scelto nelle impostazioni (o in quello di sistema)."""
     b = ctx.cfg.get("browser") or ""
@@ -180,8 +188,38 @@ def open_in_browser(ctx, url):
         exe = _win_browsers().get(b, {}).get("exe") if b else None
         popen([exe, url]) if exe else open_path(url)
         return
+    from .windows import bring_app_here
+    mine = b or _default_browser()
+    if mine:
+        bring_app_here({"id": mine})             # il browser viene da te, e la scheda si apre in quella finestra
     cmd = ["gtk-launch", b, url] if b else ["xdg-open", url]
     subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+# siti che si chiamano come un programma: "apri Google Calendar" apre il sito se non c'è un'app con quel nome
+SITES = {
+    "google calendar": "calendar.google.com", "calendar": "calendar.google.com", "calendario google": "calendar.google.com",
+    "gmail": "mail.google.com", "google drive": "drive.google.com", "drive": "drive.google.com",
+    "google documenti": "docs.google.com", "google docs": "docs.google.com", "google fogli": "sheets.google.com",
+    "google sheets": "sheets.google.com", "google presentazioni": "slides.google.com",
+    "google maps": "maps.google.com", "maps": "maps.google.com", "google foto": "photos.google.com",
+    "google photos": "photos.google.com", "google meet": "meet.google.com", "google traduttore": "translate.google.com",
+    "youtube": "youtube.com", "youtube music": "music.youtube.com", "whatsapp": "web.whatsapp.com",
+    "whatsapp web": "web.whatsapp.com", "instagram": "instagram.com", "facebook": "facebook.com", "tiktok": "tiktok.com",
+    "linkedin": "linkedin.com", "reddit": "reddit.com", "twitter": "x.com", "netflix": "netflix.com",
+    "prime video": "primevideo.com", "disney plus": "disneyplus.com", "twitch": "twitch.tv", "github": "github.com",
+    "chatgpt": "chatgpt.com", "claude": "claude.ai", "gemini": "gemini.google.com", "perplexity": "perplexity.ai",
+    "amazon": "amazon.it", "wikipedia": "it.wikipedia.org", "outlook": "outlook.live.com",
+}
+
+
+def web_app(query, app=None):
+    """L'indirizzo, se il nome è quello di un sito e l'app trovata (per somiglianza) non è davvero lui."""
+    name = " ".join(query.lower().replace("+", " plus").split()).strip(" .!?")
+    url = SITES.get(name)
+    if not url or (app and (name in app["name"].lower() or name in app.get("search", ""))):
+        return None
+    return url
 
 
 def find_app(query, cfg=None):
@@ -194,19 +232,22 @@ def find_app(query, cfg=None):
             if a["id"] == cfg["browser"]:
                 return a
     q = ALIASES.get(raw, raw)
-    best, best_score = None, 0.0
-    for a in scan_apps().values():
+    def rate(q, a):
         name = a["name"].lower()
         if q == name:
-            score = 100
-        elif name.startswith(q):
-            score = 85
-        elif q in name:
-            score = 75
-        elif q in a["search"]:
-            score = 55
-        else:
-            score = difflib.SequenceMatcher(None, q, name).ratio() * 60
+            return 100
+        if name.startswith(q):
+            return 85
+        if q in name:
+            return 75
+        if q in a["search"]:
+            return 55
+        return difflib.SequenceMatcher(None, q, name).ratio() * 60
+
+    best, best_score = None, 0.0
+    for a in scan_apps().values():
+        # sia il nome detto sia il suo sinonimo: "calcolatrice" è "kcalc" su KDE ma "Calcolatrice" su GNOME
+        score = max(rate(raw, a), rate(q, a))
         if score > best_score:
             best, best_score = a, score
     if IS_WIN and best_score < 75 and q in WIN_SYSTEM_APPS:
@@ -217,14 +258,23 @@ def find_app(query, cfg=None):
     return best if best_score >= 40 else None
 
 
-@tool("open_app", "Apre un'applicazione installata sul PC (es. Chrome, "
+@tool("open_app", "Apre un'applicazione installata sul PC o un sito noto per nome, es. Gmail (es. Chrome, "
       + ("Esplora file, Spotify, Blocco note, Steam)." if IS_WIN else "Dolphin, Spotify, Konsole, Steam)."),
       {"name": {"type": "string", "description": "nome dell'app"}}, ["name"])
 def open_app(ctx, name):
     app = find_app(name, ctx.cfg)
+    url = web_app(name, app)
+    if url:
+        ctx.step("🌐", f"Apro {name}")
+        open_in_browser(ctx, "https://" + url)
+        return f"Ho aperto {name} nel browser."
     if not app:
-        return f"Non ho trovato nessuna app chiamata '{name}'."
+        return (f"Non ho trovato nessuna app chiamata '{name}'. Se è un sito, aprilo con open_url; "
+                "se non sai l'indirizzo usa web_search.")
     ctx.step("🚀", f"Apro {app['name']}")
+    from .windows import bring_app_here
+    if bring_app_here(app):
+        return f"{app['name']} era già aperta: l'ho portata qui."
     launch_app(app)
     return f"Ho aperto {app['name']}."
 

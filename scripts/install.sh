@@ -118,6 +118,21 @@ if [[ "$DESKTOP" == *KDE* || "$DESKTOP" == *GNOME* ]]; then
     sed "s|%h/nexus|$ROOT|g" systemd/nexus-ui.service > "$HOME/.config/systemd/user/nexus-ui.service"
     systemctl --user daemon-reload
     systemctl --user enable --now nexus-backend nexus-ui
+    if [[ "$DESKTOP" == *GNOME* ]]; then
+        say "Notch nella barra di GNOME (estensione)"
+        mkdir -p "$HOME/.local/share/gnome-shell/extensions"
+        ln -sfn "$ROOT/gnome/nexus-notch@nexus" "$HOME/.local/share/gnome-shell/extensions/nexus-notch@nexus"
+        # GNOME vede un'estensione nuova solo al prossimo accesso: qui la si segna come attiva
+        python3 - <<'PY' || echo "Attiva a mano l'estensione «NEXUS notch»."
+import ast, subprocess
+key = ["org.gnome.shell", "enabled-extensions"]
+out = subprocess.run(["gsettings", "get", *key], capture_output=True, text=True, check=True).stdout.strip()
+on = ast.literal_eval(out.removeprefix("@as "))
+if "nexus-notch@nexus" not in on:
+    subprocess.run(["gsettings", "set", *key, str(on + ["nexus-notch@nexus"])], check=True)
+PY
+        echo "Esci e rientra una volta: il notch compare a sinistra nella barra."
+    fi
 else
     # Cinnamon (Linux Mint), MATE, XFCE…: avvio automatico classico
     mkdir -p "$HOME/.config/autostart"

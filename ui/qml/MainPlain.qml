@@ -15,7 +15,7 @@ QtObject {
         height: notch.implicitHeight
         x: (Screen.width - width) / 2
         y: 0
-        visible: true
+        visible: !shellNotch           // su GNOME il notch sta nella barra (estensione)
         Notch { id: notch; store: root.store; anchors.fill: parent; visible: !root.store.fullscreen }
         onClosing: close => close.accepted = false
     }
@@ -63,6 +63,6 @@ QtObject {
     }
     property Timer reviveLater: Timer {
         interval: 400
-        onTriggered: { notchWin.visible = true; if (root.store.fullscreen) faceWin.showFullScreen() }
+        onTriggered: { notchWin.visible = !shellNotch; if (root.store.fullscreen) faceWin.showFullScreen() }
     }
 }

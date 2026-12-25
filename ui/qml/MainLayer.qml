@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Window
 import org.kde.layershell 1.0 as LayerShell
 
-// Wayland/KDE: finestre layer-shell (sempre sopra, ancorate in alto, senza bordi).
+// Wayland/KDE: finestre layer-shell (sopra le altre, ancorate in alto, senza bordi).
 QtObject {
     id: root
     property Store store: Store {}
@@ -15,7 +15,8 @@ QtObject {
         height: notch.implicitHeight
         visible: false
         LayerShell.Window.scope: "nexus-notch"
-        LayerShell.Window.layer: LayerShell.Window.LayerOverlay
+        // Top e non Overlay: KWin mette le finestre a schermo intero sopra, e il notch non si vede
+        LayerShell.Window.layer: LayerShell.Window.LayerTop
         LayerShell.Window.anchors: LayerShell.Window.AnchorTop
         LayerShell.Window.exclusionZone: -1
         LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityOnDemand

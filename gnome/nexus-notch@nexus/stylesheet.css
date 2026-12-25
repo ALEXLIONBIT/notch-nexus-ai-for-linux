@@ -1,0 +1,15 @@
+.nexus-pill { background-color: #07090d; border-radius: 99px; padding: 0 10px; margin: 3px 0; spacing: 8px; }
+.nexus-status { color: #e9eef3; font-weight: bold; }
+.nexus-dot { width: 8px; height: 8px; border-radius: 4px; }
+.nexus-bubble, .nexus-panel { spacing: 8px; width: 26em; }
+.nexus-bubble { background-color: #0a0d12; color: #e9eef3; border-radius: 22px; padding: 14px 18px; border: 1px solid rgba(255, 255, 255, 0.08); }
+.nexus-title { font-weight: bold; }
+.nexus-you { color: #7f8a96; font-size: 0.9em; }
+.nexus-buttons { spacing: 6px; }
+.nexus-button { padding: 5px 12px; border-radius: 99px; background-color: rgba(255, 255, 255, 0.1); color: #e9eef3; }
+.nexus-button:hover, .nexus-button:focus { background-color: rgba(255, 255, 255, 0.2); }
+.nexus-yes { background-color: #ffc861; color: #1a1306; }
+.nexus-yes:hover, .nexus-yes:focus { background-color: #ffd68a; }
+.nexus-agents { spacing: 6px; }
+.nexus-note { background-color: #0a0d12; color: #ffc861; font-weight: bold; border-radius: 99px; padding: 6px 14px; border: 1px solid rgba(255, 200, 97, 0.6); }
+.nexus-frame { border: 3px solid rgba(255, 200, 97, 0.85); }

@@ -2,7 +2,9 @@
 Alcuni comandi distruttivi sono SEMPRE bloccati."""
 import os
 import re
+import signal
 import subprocess
+import tempfile
 from pathlib import Path
 
 from . import tool
@@ -27,7 +29,8 @@ DESC = ("Esegue comandi in PowerShell (Windows) e ritorna l'output. Usalo spesso
         if IS_WIN else
         "Esegue comandi nel terminale Linux (bash) e ritorna l'output. Usalo spesso: è il modo più "
         "veloce per fare quasi tutto (file, programmi, info di sistema, git, script, installazioni flatpak, ecc). "
-        "La cartella corrente resta tra un comando e l'altro. Niente comandi interattivi; sudo non è disponibile.")
+        "La cartella corrente resta tra un comando e l'altro. Niente comandi interattivi; sudo non è disponibile. "
+        "Per aprire un programma usa open_app, non questo.")
 
 
 @tool("run_shell", DESC,
@@ -53,8 +56,7 @@ def run_shell(ctx, command, reason=""):
                                errors="replace", timeout=300, creationflags=NO_WINDOW)
         else:
             wrapped = f"cd {_q(_cwd['dir'])} && {command}\necho __NEXUS_PWD__=$PWD"
-            r = subprocess.run(["bash", "-lc", wrapped], capture_output=True, text=True, timeout=300,
-                               env=dict(os.environ, TERM="dumb", PAGER="cat", GIT_PAGER="cat"))
+            r = _bash(wrapped)
     except subprocess.TimeoutExpired:
         return "Il comando ci ha messo più di 5 minuti ed è stato interrotto."
     out = r.stdout
@@ -66,8 +68,40 @@ def run_shell(ctx, command, reason=""):
     return f"exit {r.returncode} (cartella: {_cwd['dir']})\n{out[-3500:] or '(nessun output)'}"
 
 
+def _bash(script, timeout=300):
+    """Aspetta solo la shell, non le app che lancia. Con le pipe, "firefox &" restava appeso finché
+    l'app non veniva chiusa (ereditava l'uscita): per questo si scrive su un file."""
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        p = subprocess.Popen(["bash", "-lc", script], stdin=subprocess.DEVNULL, stdout=out, stderr=err,
+                             start_new_session=True, env=dict(os.environ, TERM="dumb", PAGER="cat", GIT_PAGER="cat"))
+        try:
+            p.wait(timeout)
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGKILL)
+            p.wait()
+            raise
+        texts = []
+        for f in (out, err):
+            f.seek(0)
+            texts.append(f.read().decode("utf-8", errors="replace"))
+    return subprocess.CompletedProcess(p.args, p.returncode, *texts)
+
+
 def _q(s):
     return "'" + s.replace("'", "'\\''") + "'"
+
+
+@tool("set_listening", "Come ascoltare: 'continuo' = ogni frase senza parola di attivazione; 'parola' = solo dopo "
+      "la parola di attivazione.", {"mode": {"type": "string", "enum": ["continuo", "parola"]}}, ["mode"])
+def set_listening(ctx, mode):
+    ctx.cfg["continuous"] = mode == "continuo"
+    if ctx.cfg["continuous"]:
+        ctx.cfg["wake_enabled"] = True
+    ctx.cfg.save()
+    ctx.n.bus.emit("config", config=ctx.cfg.public())
+    ctx.step("🎙️", "Parlato continuo" if ctx.cfg["continuous"] else "Parola di attivazione")
+    return ("Parlato continuo attivo: parla pure senza chiamarmi." if ctx.cfg["continuous"]
+            else "Parlato continuo spento: chiamami con la parola di attivazione.")
 
 
 @tool("set_mode", "Cambia modalità: 'auto' = esegui tutto senza chiedere conferma, 'manuale' = chiedi prima "

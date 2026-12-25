@@ -107,6 +107,15 @@ class OllamaProvider:
             if not llamacpp.is_load_error(e):
                 raise
             err = e
+            if self.opts.get("num_gpu") is not None:       # non ci stava tutto in GPU: lascia decidere a Ollama
+                print("il modello non sta tutto sulla scheda video:", str(e)[:150])
+                self.opts = {k: v for k, v in dict(self.opts).items() if k != "num_gpu"}
+                try:
+                    return self._chat(msgs, tools, is_cancelled)
+                except Cancelled:
+                    raise
+                except Exception as e2:
+                    err = e2
         finally:
             gpu.llm_end()
         print(f"Ollama non riesce a far girare {model}: {str(err)[:200]} → provo con llama.cpp")
@@ -116,11 +125,33 @@ class OllamaProvider:
         llamacpp.remember(model, self.opts)            # funziona: la prossima volta va subito lì
         return res
 
-    def _chat(self, msgs, tools, is_cancelled):
+    _vision = {}             # modello -> vede le immagini?
+
+    def _sees(self):
+        model = self.p["model"]
+        if model not in self._vision:
+            try:
+                self._vision[model] = "vision" in (self.client.show(model).capabilities or ["vision"])
+            except Exception:
+                return True
+        return self._vision[model]
+
+    def _options(self):
         opts = {"num_ctx": int(self.opts.get("num_ctx", 16384)), "temperature": 0.3}
-        if self.opts.get("num_gpu") is not None:
+        if self.opts.get("num_gpu") is not None:     # es. 99 = tutto sulla scheda video (molto più veloce se ci sta)
             opts["num_gpu"] = int(self.opts["num_gpu"])
-        kw = dict(model=self.p["model"], messages=self._convert(msgs), tools=tools, options=opts,
+        return opts
+
+    def warm(self):
+        """Carica il modello prima che serva, con le stesse opzioni della chat (altrimenti lo ricaricherebbe)."""
+        self.client.generate(model=self.p["model"], prompt="", options=self._options(), keep_alive="30m")
+
+    def _chat(self, msgs, tools, is_cancelled):
+        if any(m.get("images") for m in msgs) and not self._sees():     # es. MiniCPM: solo testo
+            msgs = [{**{k: v for k, v in m.items() if k != "images"},
+                     "content": (m.get("content") or "") + " (questo modello non vede le immagini: usa i testi "
+                                "letti, e se non bastano dillo all'utente)"} if m.get("images") else m for m in msgs]
+        kw = dict(model=self.p["model"], messages=self._convert(msgs), tools=tools, options=self._options(),
                   keep_alive="30m", stream=True)
         try:
             stream = self.client.chat(think=False, **kw)

@@ -3,6 +3,8 @@ import ctypes
 import glob
 import os
 import re
+import threading
+import time
 
 import numpy as np
 from .i18n import lang as i18n_lang
@@ -74,6 +76,7 @@ class Stt:
         self.progress = progress
         self.model = None
         self.device = "remoto"
+        self.lock = threading.Lock()
         if cfg.get("stt_mode", "local") == "local":
             self._load_local()
 
@@ -91,7 +94,7 @@ class Stt:
         from .osys import IS_WIN
         # Windows: la GPU solo se scelta apposta (senza le DLL di cuDNN ctranslate2 chiude il programma)
         want = cfg.get("stt_device", "auto")
-        if (want == "cuda") or (want == "auto" and not IS_WIN):
+        for attempt in range(2 if (want == "cuda") or (want == "auto" and not IS_WIN) else 0):
             try:
                 _preload_cuda_libs()
                 self.model = WhisperModel(name, device="cuda", compute_type="int8_float16")
@@ -99,20 +102,35 @@ class Stt:
                 noise = (np.random.randn(16000 * 2) * 0.05).astype(np.float32)
                 list(self.model.transcribe(noise, language=i18n_lang(self.cfg), vad_filter=False)[0])
                 self.device = "cuda"
+                break
             except Exception as e:
-                print("whisper su GPU non disponibile, uso la CPU:", str(e)[:120])
                 self.model = None
+                if attempt == 0:                  # la scheda è piena del modello di Ollama: lo si toglie e si riprova
+                    from . import gpu
+                    gpu.unload_ollama()
+                    time.sleep(2)
+                else:
+                    print("whisper su GPU non disponibile, uso la CPU:", str(e)[:120])
         if self.model is None:
             self.model = WhisperModel(name, device="cpu", compute_type="int8", cpu_threads=max(2, (os.cpu_count() or 4) - 2))
             self.device = "cpu"
         print(f"trascrittore pronto: {label} su {self.device}")
+
+    def _load_cpu(self, name):
+        from faster_whisper import WhisperModel
+        self.model = None
+        self.model = WhisperModel(ensure_model(name, self.progress), device="cpu", compute_type="int8",
+                                  cpu_threads=max(2, (os.cpu_count() or 4) - 2))
+        self.device = "cpu"
+        print(f"trascrittore pronto: {name} su cpu")
 
     def prompt(self):
         """Suggerimento per Whisper: le parole che l'utente usa davvero (app, TV, comandi)."""
         extra = self.cfg.get("stt_words", "")
         return ("Comandi per l'assistente Nexus: apri Firefox, apri Google Chrome, metti LibreOffice Writer a "
                 "sinistra, affianca le finestre, condividi lo schermo sulla TV Cucina, riordina il desktop, "
-                "cerca su YouTube. " + extra).strip()
+                "cerca su YouTube. Nomi: Claude, ChatGPT, Cloudflare, Google Calendar, Gmail, WhatsApp, Steam, "
+                "Fortnite, Spotify, Calcolatrice, Terminale. " + extra).strip()
 
     def _remote(self, audio_int16):
         import wave
@@ -136,11 +154,23 @@ class Stt:
         peak = float(np.abs(audio).max()) if audio.size else 0.0
         if peak > 1e-3:                                   # volume normalizzato: microfoni bassi capiscono meglio
             audio = audio / peak * 0.9
-        segs, _ = self.model.transcribe(
-            audio, language=i18n_lang(self.cfg), beam_size=3,
-            vad_filter=True, condition_on_previous_text=False, no_speech_threshold=0.5,
-            initial_prompt=self.prompt())
-        text = " ".join(s.text.strip() for s in segs if s.no_speech_prob < 0.7).strip()
+        def run():
+            segs, _ = self.model.transcribe(
+                audio, language=i18n_lang(self.cfg), beam_size=5,
+                vad_filter=True, condition_on_previous_text=False, no_speech_threshold=0.5,
+                initial_prompt=self.prompt())
+            return " ".join(s.text.strip() for s in segs if s.no_speech_prob < 0.7).strip()
+
+        try:
+            with self.lock:                                   # una trascrizione alla volta
+                text = run()
+        except RuntimeError as e:
+            if self.device != "cuda" or "cuda" not in str(e).lower():
+                raise
+            # dopo un errore CUDA (di solito memoria piena) il modello sulla scheda video non si riprende più
+            print("trascrizione: la scheda video non ce la fa, passo al processore:", str(e)[:150])
+            self._load_cpu("small")
+            text = run()
         if HALLUCINATIONS.search(text) or text.startswith("Comandi per l'assistente"):
             return ""
         return text

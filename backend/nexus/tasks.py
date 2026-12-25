@@ -18,8 +18,10 @@ from .providers import Cancelled
 MAX_TASKS = 4
 
 # strumenti che guardano o toccano lo schermo: servono sul desktop del compito
-SCREEN = {"look_screen", "read_screen_text", "click", "click_text", "move_mouse", "drag", "scroll", "press_keys",
+SCREEN = {"ui_elements", "ui_press", "ui_write", "show_on_screen", "look_screen", "read_screen_text", "click", "click_text", "move_mouse", "drag", "scroll", "press_keys",
           "type_text", "place_window", "split_screen", "window_action"}
+# strumenti che muovono mouse, tasti o finestre: se l'utente sta usando il mouse aspettano
+CONTROLS = SCREEN - {"ui_elements", "show_on_screen", "look_screen", "read_screen_text"}
 # strumenti che un compito alla volta (oltre allo schermo): installazioni e TV
 EXCLUSIVE = SCREEN | {"install_app", "steam_game", "cast_screen", "stop_cast"}
 # strumenti che aprono finestre: le finestre nuove vanno sul desktop del compito
@@ -36,6 +38,20 @@ FILLER = {"ok", "okay", "dai", "ehi", "hey", "no", "ti", "prego", "per", "favore
 ALL = re.compile(r"\b(tutt[oie]|everything|all)\b", re.I)
 
 
+# parlato continuo: quello che Whisper "sente" nel rumore, o i versi che non sono richieste
+_NOISE = re.compile(r"^\W*(?:grazie(?: a tutti| mille| per l'attenzione)?|m+h*|e+h+|a+h+|o+h+|u+h+|ok(?:ay)?|s[iì]|no|.{0,2})?\W*$", re.I)
+OVERHEARD_HINT = ("\n(Parlato continuo: se la frase non è rivolta a te, o è una conversazione tra persone, la TV "
+                  "o rumore, rispondi solo IGNORA e non usare nessun tool.)")
+
+
+def is_noise(text):
+    return bool(_NOISE.match(text or ""))
+
+
+def is_ignored(reply):
+    return (reply or "").strip(" .!«»\"'—-").upper() == "IGNORA"
+
+
 def is_stop(text, name=""):
     """True se la frase è solo un "basta" ("basta", "ok stop", "stai zitto", "basta così", "ferma tutto"),
     non un comando vero ("ferma la musica" va al cervello, che mette in pausa la musica)."""
@@ -46,6 +62,16 @@ def is_stop(text, name=""):
     if not any(w in STOP_WORDS for w in words):
         return False
     return all(w in STOP_WORDS or w in FILLER or w in skip for w in words)
+
+
+_CORRECTION = re.compile(r"^\W*(?:(?:no|anzi|invece|aspetta|actually|wait|instead)\b[\s,.:]+\w|"
+                         r"(?:volevo dire|intendevo|correggi|i meant)\b|"
+                         r"non (?:quell[oae]|quest[oae]|così|lì|li)\b)", re.I)
+
+
+def is_correction(text):
+    """True se la frase corregge quello che NEXUS sta facendo ("no, l'altro", "anzi apri Firefox")."""
+    return bool(_CORRECTION.search(text or ""))
 
 
 def needs_hands(name, registry):
@@ -86,6 +112,14 @@ class Task:
         self.listening = False
         self.log_steps = []
         self.ctx = None
+        self.corrections = []          # dette dall'utente mentre il compito lavora
+        self.overheard = False        # sentito in parlato continuo: forse non era per NEXUS
+
+    def take_corrections(self):
+        out = []
+        while self.corrections:
+            out.append(self.corrections.pop(0))
+        return out
 
     def info(self):
         return {"id": self.id, "text": self.text[:90], "desktop": self.desktop, "step": self.step,

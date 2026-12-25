@@ -13,12 +13,23 @@ DIR = DATA / "wake_voice"
 RATE = 16000
 
 
+# oltre queste distanze non basta il suono: con soglie più larghe svegliava anche frasi e rumori qualsiasi
+STRICT_MAX, LOOSE_MAX = 0.12, 0.22
+
+
+def saturated(a):
+    """Microfono troppo alto: l'audio è tagliato e tutto si somiglia (anche un fruscio "è" il tuo nome)."""
+    return len(a) > 0 and float(np.mean(np.abs(a.astype(np.int32)) > 32000)) > 0.05
+
+
 def _trim(a, thr=500):
-    """Toglie il silenzio prima e dopo (blocchi da 20 ms)."""
+    """Toglie il silenzio prima e dopo (blocchi da 20 ms). La soglia cresce col volume: con un microfono
+    rumoroso una soglia fissa non tagliava niente."""
     b = a[: len(a) // 320 * 320].reshape(-1, 320).astype(np.float32)
     if not len(b):
         return a
-    on = np.where(np.sqrt((b ** 2).mean(1)) > thr)[0]
+    rms = np.sqrt((b ** 2).mean(1))
+    on = np.where(rms > max(thr, 0.2 * np.percentile(rms, 95)))[0]
     return a if len(on) == 0 else a[on[0] * 320:(on[-1] + 1) * 320]
 
 
@@ -42,6 +53,13 @@ def _sdtw(t, s):
             cnt[i, j] = best[2] + 1
     j = int(np.argmin(acc[L, 1:] / np.maximum(cnt[L, 1:], 1))) + 1
     return float(acc[L, j] / cnt[L, j])
+
+
+def usable():
+    """Le registrazioni salvate che si possono usare."""
+    if not DIR.exists():
+        return []
+    return [c for c in (np.load(f) for f in sorted(DIR.glob("clip*.npy"))) if not saturated(c)]
 
 
 class VoiceMatcher:
@@ -82,16 +100,18 @@ class VoiceMatcher:
         self.templates, self.lengths = [], []
         if not DIR.exists():
             return
-        clips = [np.load(f) for f in sorted(DIR.glob("clip*.npy"))]
+        clips = usable()
         if len(clips) < 2:
+            if len(list(DIR.glob("clip*.npy"))) >= 2:
+                print("registrazioni della voce distorte (microfono troppo alto): registrale di nuovo")
             return
         self.templates = [self.embed(c, template=True) for c in clips]
         self.lengths = [len(_trim(c)) / RATE for c in clips]
         pair = [_sdtw(a, b) for i, a in enumerate(self.templates) for j, b in enumerate(self.templates) if i != j]
         m = max(pair)
         # soglie tarate sulle tue registrazioni: vicinissimo = sveglio subito; vicino = solo se il testo conferma
-        self.strict = max(0.03, m * 1.25)
-        self.loose = max(0.06, m * 2.4)
+        self.strict = min(STRICT_MAX, max(0.03, m * 1.25))
+        self.loose = min(LOOSE_MAX, max(0.06, m * 2.4))
         print(f"voce registrata: {len(clips)} prove, soglie {self.strict:.3f} / {self.loose:.3f}")
 
     def save(self, clips):

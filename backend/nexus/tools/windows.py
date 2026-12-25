@@ -13,6 +13,7 @@ import time
 import uuid
 
 from . import tool
+from .. import gnome
 from ..config import CACHE
 from ..osys import IS_WIN
 
@@ -66,6 +67,42 @@ def _wm_workarea():
 
 def _wm(*args):
     subprocess.run(["wmctrl", *args], capture_output=True, timeout=10)
+
+# ---------------------------------------------------------------- GNOME: tramite l'estensione (nexus/gnome.py)
+
+def _gn_find(q):
+    words = _norm(q).split()
+    best = None
+    for w in gnome.windows():                     # dal basso verso l'alto: vince quella attiva, poi la più in alto
+        hay = " " + _norm(w["title"]) + " " + _norm(w["app"]) + " " + _norm(w.get("app_id", "")) + " "
+        if words and all(x in hay for x in words):
+            best = w
+            if w["active"]:
+                break
+    return best
+
+
+def bring_app_here(app):
+    """Se l'app ha già una finestra, anche in un altro spazio di lavoro, la porta qui davanti. True se c'era."""
+    if IS_WIN or not gnome.available():
+        return False
+    ident = app["id"].lower().removesuffix(".desktop") + ".desktop"
+    try:
+        mine = [w for w in gnome.windows() if w.get("app_id", "").lower() == ident]
+        return bool(mine) and gnome.action(mine[-1]["id"], "activate")      # l'ultima usata
+    except (RuntimeError, OSError):
+        return False
+
+
+def _where(w):
+    if not w.get("ws"):
+        return ""
+    return f", spazio {w['ws']}" + (" (qui)" if w.get("here") else "")
+
+
+# nomi delle azioni dei tool → nomi dell'estensione
+_GN_ACTIONS = {"attiva": "activate", "porta_qui": "activate", "massimizza": "maximize", "riduci": "minimize", "ripristina": "restore",
+               "schermo_intero": "fullscreen", "chiudi": "close"}
 
 # trova le finestre che corrispondono alla richiesta (titolo o nome dell'app)
 _MATCH_JS = r"""
@@ -131,6 +168,8 @@ def _ensure_open(ctx, app):
             return w32.find(name) is not None
         if use_kwin():
             return run_kwin(f"out(find({json.dumps(name)}) ? 1 : 0);") == 1
+        if gnome.available():
+            return _gn_find(name) is not None
         return _wm_find(name) is not None
     if present(app):
         return True
@@ -179,6 +218,12 @@ def list_windows(ctx):
         ws = w32.list_windows()
         return "; ".join(f"{w['title']} ({w['app']}{', ridotta' if w['min'] else ''}{', attiva' if w['active'] else ''})"
                          for w in ws) or "Non ci sono finestre aperte."
+    if gnome.available():
+        ws = gnome.windows()
+        here = next((f"Sei nello spazio di lavoro {w['cur']}. " for w in ws if w.get("cur")), "")
+        return here + "; ".join(
+            f"{w['title']} ({w['app']}{', ridotta' if w['min'] else ''}{', attiva' if w['active'] else ''}{_where(w)})"
+            for w in ws) if ws else "Non ci sono finestre aperte."
     if not use_kwin():
         ws = _wm_list()
         return "; ".join(f"{w['title']} ({w['app']})" for w in ws) or "Non ci sono finestre aperte."
@@ -205,6 +250,11 @@ def place_window(ctx, app, position):
             return f"Non trovo la finestra di '{app}'."
         w32.place(w, POSITIONS[position])
         return f"Ho messo “{w['title']}” a {position}."
+    if gnome.available():
+        w = _gn_find(app)
+        if not w or not gnome.place(w["id"], *POSITIONS[position]):
+            return f"Non trovo la finestra di '{app}'."
+        return f"Ho messo “{w['title']}” a {position}."
     if not use_kwin():
         w = _wm_find(app)
         if not w:
@@ -227,11 +277,13 @@ def split_screen(ctx, left, right):
 
 
 @tool("window_action", "Agisce su una finestra: attiva (portala davanti), massimizza, riduci (a icona), "
-      "ripristina, schermo_intero, chiudi.",
+      "ripristina, schermo_intero, chiudi, porta_qui (nello spazio di lavoro dove sei), sposta_spazio (con space).",
       {"app": {"type": "string"},
-       "action": {"type": "string", "enum": ["attiva", "massimizza", "riduci", "ripristina", "schermo_intero", "chiudi"]}},
+       "action": {"type": "string", "enum": ["attiva", "massimizza", "riduci", "ripristina", "schermo_intero", "chiudi",
+                                             "porta_qui", "sposta_spazio"]},
+       "space": {"type": "integer", "description": "numero dello spazio di lavoro, solo per sposta_spazio"}},
       ["app", "action"])
-def window_action(ctx, app, action):
+def window_action(ctx, app, action, space=None):
     q = json.dumps(app)
     if action == "chiudi" and not ctx.confirm(f"Chiudo la finestra di {app}? Se c'è lavoro non salvato potresti perderlo."):
         return "L'utente non ha voluto chiudere la finestra."
@@ -242,15 +294,31 @@ def window_action(ctx, app, action):
         "ripristina": "w.minimized = false; w.setMaximize(false, false); workspace.activeWindow = w;",
         "schermo_intero": "w.minimized = false; w.fullScreen = !w.fullScreen; workspace.activeWindow = w;",
         "chiudi": "w.closeWindow();",
+        "porta_qui": "w.desktops = [workspace.currentDesktop]; w.minimized = false; workspace.activeWindow = w;",
+        "sposta_spazio": f"w.desktops = [workspace.desktops[{int(space or 1) - 1}]];",
     }.get(action)
     if not code:
         return f"Azione sconosciuta: {action}"
+    if action == "sposta_spazio" and not 1 <= int(space or 0) <= 9:
+        return "In quale spazio di lavoro? Serve un numero da 1 a 9."
     ctx.step("🪟", f"{action.replace('_', ' ').capitalize()}: {app}")
     if IS_WIN:
         w = w32.find(app)
         if not w:
             return f"Non trovo nessuna finestra di '{app}'."
-        w32.action(w, action)
+        if action == "sposta_spazio":
+            return "Su Windows non so spostare le finestre tra i desktop."
+        w32.action(w, "attiva" if action == "porta_qui" else action)
+        return f"Fatto ({action}) su “{w['title']}”."
+    if gnome.available():
+        w = _gn_find(app)
+        if not w:
+            return f"Non trovo nessuna finestra di '{app}'."
+        if action in ("porta_qui", "sposta_spazio") and "ws" not in w:
+            return "Non riesco ancora a usare gli spazi di lavoro: esci da GNOME e rientra, poi riprova."
+        name = f"workspace:{int(space)}" if action == "sposta_spazio" else _GN_ACTIONS[action]
+        if not gnome.action(w["id"], name):
+            return f"Non riesco a farlo con “{w['title']}”."
         return f"Fatto ({action}) su “{w['title']}”."
     if not use_kwin():
         w = _wm_find(app)
@@ -272,6 +340,10 @@ def window_action(ctx, app, action):
             _wm("-i", "-r", i, "-b", "toggle,fullscreen")
         elif action == "chiudi":
             _wm("-i", "-c", i)
+        elif action == "porta_qui":
+            _wm("-i", "-R", i)
+        elif action == "sposta_spazio":
+            _wm("-i", "-r", i, "-t", str(int(space) - 1))
         return f"Fatto ({action}) su “{w['title']}”."
     r = run_kwin(f"var w = find({q}); if (!w) out({{ok:false}}); else {{ var t = w.caption; {code} out({{ok:true, title:t}}); }}")
     return f"Fatto ({action}) su “{r['title']}”." if r and r.get("ok") else f"Non trovo nessuna finestra di '{app}'."

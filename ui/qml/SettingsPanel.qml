@@ -425,9 +425,16 @@ Rectangle {
                 }
             }
             Chips {
-                options: ["on", "off"]; labels: [tr.t("Ascolto sempre attivo"), tr.t("Solo col pulsante")]
-                current: (panel.cfg.wake_enabled ?? true) ? "on" : "off"
-                onPicked: v => panel.sendCfg("wake_enabled", v === "on")
+                options: ["on", "continuous", "off"]
+                labels: [tr.t("Parola di attivazione"), tr.t("Parlato continuo"), tr.t("Solo col pulsante")]
+                current: !(panel.cfg.wake_enabled ?? true) ? "off" : panel.cfg.continuous ? "continuous" : "on"
+                onPicked: v => { panel.sendCfg("wake_enabled", v !== "off"); panel.sendCfg("continuous", v === "continuous") }
+            }
+            Text {
+                visible: (panel.cfg.wake_enabled ?? true) && (panel.cfg.continuous ?? false)
+                Layout.fillWidth: true; wrapMode: Text.Wrap
+                text: tr.t("Parli senza chiamarlo. Sente tutto: con la TV o altre persone può fare cose che non hai chiesto.")
+                color: panel.s.inkSoft; font { family: panel.s.sansFamily; pixelSize: 11 }
             }
             // ---------- cervello ----------
             Section { text: tr.t("Cervello") }

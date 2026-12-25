@@ -1,0 +1,7 @@
+{
+  "uuid": "nexus-notch@nexus",
+  "name": "NEXUS notch",
+  "description": "Il notch di NEXUS dentro la barra di GNOME, a sinistra. Sparisce a schermo intero insieme alla barra.",
+  "shell-version": ["46", "47", "48", "49", "50", "51"],
+  "url": "https://github.com/ALEXLIONBIT/notch-nexus-ai-for-linux"
+}
