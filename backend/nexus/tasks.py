@@ -18,10 +18,12 @@ from .providers import Cancelled
 MAX_TASKS = 4
 
 # strumenti che guardano o toccano lo schermo: servono sul desktop del compito
-SCREEN = {"ui_elements", "ui_press", "ui_write", "show_on_screen", "look_screen", "read_screen_text", "click", "click_text", "move_mouse", "drag", "scroll", "press_keys",
+SCREEN = {"ui_elements", "ui_press", "ui_write", "show_on_screen", "draw_on_screen", "write_on_screen",
+          "note_on_screen", "look_screen", "read_screen_text", "click", "click_text", "move_mouse", "drag", "scroll", "press_keys",
           "type_text", "place_window", "split_screen", "window_action"}
 # strumenti che muovono mouse, tasti o finestre: se l'utente sta usando il mouse aspettano
-CONTROLS = SCREEN - {"ui_elements", "show_on_screen", "look_screen", "read_screen_text"}
+CONTROLS = SCREEN - {"ui_elements", "show_on_screen", "draw_on_screen", "write_on_screen", "note_on_screen",
+                     "look_screen", "read_screen_text"}
 # strumenti che un compito alla volta (oltre allo schermo): installazioni e TV
 EXCLUSIVE = SCREEN | {"install_app", "steam_game", "cast_screen", "stop_cast"}
 # strumenti che aprono finestre: le finestre nuove vanno sul desktop del compito

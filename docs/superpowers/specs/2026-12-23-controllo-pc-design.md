@@ -1,6 +1,7 @@
 # Comandare il PC come Skydive: piano
 
-Data: 23/12/2026, aggiornato il 25/12/2026 (versione 0.17.0).
+Data: 23/12/2026, aggiornato il 25/12/2026 (versione 0.18.0: aggiunti disegni, scritte, note che restano,
+"cos'è questo?" col mouse e app portate in primo piano).
 
 Stato: fasi 0-5 implementate, tranne quanto scritto sotto. Provate in una GNOME isolata (senza schermo) e con
 `tests/test_controllo.py`; **da provare sul desktop vero con voce e modello**.

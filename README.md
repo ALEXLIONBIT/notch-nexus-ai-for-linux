@@ -39,6 +39,11 @@ Con un clic diventa un **casco robot a schermo intero** con il volto a LED, comp
   tutto, quindi con TV o altre persone può fare cose non chieste
 - **Timer e promemoria**: "timer di 5 minuti", "ricordami tra un'ora di chiamare", "quanto manca?"; restano anche dopo un riavvio
 - **Ti indica dove cliccare** (GNOME): "dove attivo il tema scuro?" → cerchi, frecce e note sullo schermo
+- **Disegna e scrive sullo schermo** (GNOME): "disegna un cuore rosso sullo schermo", "scrivi torno subito sullo
+  schermo", "metti una nota: chiamare Marco". Restano finché dici "pulisci lo schermo" (le note hanno la ×) e i clic
+  passano alle finestre sotto
+- **"Cos'è questo?"** (GNOME): indica col mouse e chiedi; guarda da vicino la zona attorno al puntatore
+- **App in primo piano** (GNOME): "apri la calcolatrice" o "metti Calendar sullo schermo" la mostrano davanti alle altre
 - **Finestre**: "metti Firefox a destra e LibreOffice Writer a sinistra", massimizza, riduci, chiudi
   (tramite script KWin; le app non aperte vengono aperte da sole)
 - **Schermo sulla TV**: "condividi lo schermo sulla TV Cucina". Trova le TV in rete (Miracast, Chromecast) e usa

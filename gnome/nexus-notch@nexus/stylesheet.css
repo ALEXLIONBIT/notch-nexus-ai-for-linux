@@ -13,3 +13,6 @@
 .nexus-agents { spacing: 6px; }
 .nexus-note { background-color: #0a0d12; color: #ffc861; font-weight: bold; border-radius: 99px; padding: 6px 14px; border: 1px solid rgba(255, 200, 97, 0.6); }
 .nexus-frame { border: 3px solid rgba(255, 200, 97, 0.85); }
+.nexus-sticky { background-color: #ffe27a; color: #222; border-radius: 8px; padding: 4px 12px 14px 14px; font-size: 15px; box-shadow: 0 6px 18px rgba(0,0,0,0.35); }
+.nexus-sticky-close { color: #555; font-size: 18px; padding: 0 2px; }
+.nexus-sticky-close:hover { color: #000; }

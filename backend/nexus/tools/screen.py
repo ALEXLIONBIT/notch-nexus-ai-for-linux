@@ -219,14 +219,54 @@ def find_text(lines, target):
     return (best, score) if score >= 0.6 else (None, score)
 
 
+def mouse_crop(shot, px, py, stage_w, stage_h):
+    """Ritaglio attorno al puntatore (px, py in coordinate dello schermo, grande stage_w×stage_h), col mouse cerchiato."""
+    from PIL import Image, ImageDraw
+    img = Image.open(shot).convert("RGB")
+    sx, sy = img.width / stage_w, img.height / stage_h          # lo screenshot può essere più grande (scala 2x)
+    cx, cy, half_w, half_h = px * sx, py * sy, 320 * sx, 200 * sy
+    left = int(max(0, min(img.width - 2 * half_w, cx - half_w)))
+    top = int(max(0, min(img.height - 2 * half_h, cy - half_h)))
+    crop = img.crop((left, top, int(min(img.width, left + 2 * half_w)), int(min(img.height, top + 2 * half_h))))
+    r = 26 * sx
+    ImageDraw.Draw(crop).ellipse((cx - left - r, cy - top - r, cx - left + r, cy - top + r), outline=(255, 40, 40),
+                                 width=max(2, int(3 * sx)))
+    if crop.width > 1024:
+        crop = crop.resize((1024, int(crop.height * 1024 / crop.width)))
+    out = CACHE / f"screen_small_{int(time.time() * 1000)}.jpg"
+    crop.save(out, quality=88)
+    return out
+
+
+def _near_mouse(shot):
+    try:
+        if not gnome.available():
+            return None
+        win = next((w for w in gnome.windows() if w.get("sw")), None)
+        px, py = gnome.pointer()
+        if win:
+            return mouse_crop(shot, px, py, win["sw"], win["sh"])
+    except (RuntimeError, OSError):
+        return None
+    return None                                                   # nessuna finestra: basta lo schermo intero
+
+
 @tool("look_screen", "Guarda lo schermo: fa uno screenshot e te lo mostra. Per cliccare usa le coordinate "
       "0-1000 dell'immagine (click) oppure click_text per una scritta. Metti read_text=true solo se ti serve "
       "leggere tanto testo preciso (è più lento).",
       {"question": {"type": "string", "description": "cosa cercare o capire"},
-       "read_text": {"type": "boolean", "description": "leggi anche il testo con l'OCR (lento)"}})
-def look_screen(ctx, question="", read_text=False):
+       "read_text": {"type": "boolean", "description": "leggi anche il testo con l'OCR (lento)"},
+       "at_mouse": {"type": "boolean", "description": "true se l'utente chiede di ciò che indica col mouse "
+                    "(cos'è questo, cosa c'è qui): vedi da vicino quel punto"}})
+def look_screen(ctx, question="", read_text=False, at_mouse=False):
     ctx.step("📸", "Guardo lo schermo")
     shot = screenshot()
+    if at_mouse:
+        near = _near_mouse(shot)
+        if near:
+            ctx.image(str(near))
+            return ToolResult("Ecco la zona dello schermo attorno al mouse (immagine allegata): l'utente parla di ciò "
+                              "che sta al centro, dentro il cerchio rosso. Dì cos'è.", image=str(near))
     small = small_copy(shot)
     ctx.image(str(small))
     from PIL import Image

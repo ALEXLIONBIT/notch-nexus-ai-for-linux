@@ -94,6 +94,36 @@ def bring_app_here(app):
         return False
 
 
+def window_ids():
+    """Le finestre aperte adesso, per riconoscere quella che compare dopo un avvio. None se non si possono sapere."""
+    if IS_WIN or not gnome.available():
+        return None
+    try:
+        return {w["id"] for w in gnome.windows()}
+    except (RuntimeError, OSError):
+        return None
+
+
+def show_new_window(before, app_id="", wait=8.0):
+    """Porta davanti la finestra comparsa dopo window_ids(). Un programma partito da un servizio non prende il primo
+    piano da solo. Ritorna True se l'ha mostrata, False se non è comparsa, None se non si può controllare."""
+    if before is None:
+        return None
+    ident = app_id.lower().removesuffix(".desktop") + ".desktop" if app_id else ""
+    end = time.monotonic() + wait
+    try:
+        while True:
+            new = [w for w in gnome.windows() if w["id"] not in before]
+            mine = [w for w in new if w.get("app_id", "").lower() == ident]
+            if mine or new:
+                return gnome.action((mine or new)[-1]["id"], "activate")
+            if time.monotonic() >= end:
+                return False
+            time.sleep(0.25)
+    except (RuntimeError, OSError):
+        return None
+
+
 def _where(w):
     if not w.get("ws"):
         return ""

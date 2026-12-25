@@ -202,8 +202,10 @@ export default class NexusNotch extends Extension {
 
         this._link = new Link(m => this._message(m), up => {
             this._s.connected = up;
-            if (!up)
-                this._guide.destroy();
+            if (!up) {
+                this._guide.clear();          // disegni e note restano anche se NEXUS si riavvia
+                this._guide.control(false);
+            }
             if (!up)
                 Object.assign(this._s, {st: 'loading', say: '', reply: '', transcript: '', confirmText: '', agents: []});
             this._update();
@@ -285,6 +287,9 @@ export default class NexusNotch extends Extension {
         switch (m.type) {
         case 'highlight':
             this._guide.show(m.items ?? []);
+            return;
+        case 'draw':
+            this._guide.draw(m.items ?? [], !!m.clear);
             return;
         case 'control':
             this._guide.control(!!m.on, !!m.stop_keys);

@@ -30,7 +30,8 @@ _RULES = (
     (r"(?:canzone|brano) precedente|previous (?:song|track)", "media_control", {"action": "indietro"}, ""),
     (r"alza(?: il)? volume|volume (?:più )?su|volume up", "press_keys", {"combo": "volumeup"}, ""),
     (r"abbassa(?: il)? volume|volume (?:più )?gi[uù]|volume down", "press_keys", {"combo": "volumedown"}, ""),
-    (r"(?:togli|cancella) (?:i )?(?:segni|cerchi|disegni)|clear drawings", "clear_drawings", {}, ""),
+    (r"(?:togli|cancella|pulisci) (?:(?:i|le|la|tutto|tutti i|tutte le) )?(?:segni|cerchi|disegni|note|nota|scritte|scritta)"
+     r"(?: (?:dallo|sullo) schermo)?|pulisci (?:lo )?schermo|clear (?:the )?(?:drawings|screen)", "clear_drawings", {}, ""),
     (r"(?:(?:attiva|inizia|metti|accendi) )?(?:il )?(?:parlato|ascolto) continuo|(?:modalit[aà] )?conversazione continua"
      r"|ascoltami sempre", "set_listening", {"mode": "continuo"}, None),
     (r"(?:disattiva|ferma|togli|spegni|chiudi|stop) (?:il )?(?:parlato|ascolto) continuo"
@@ -93,6 +94,36 @@ def _timers(phrase):
     return None
 
 
+# scrivere, disegnare e attaccare note: senza "sullo schermo" (o i due punti) decide il modello
+_WRITE = (re.compile(r"(?:scrivi|scrivimi) sullo schermo\s*[:,]?\s+(?:che |la scritta |con scritto )?(.+)\Z", re.I),
+          re.compile(r"(?:scrivi|scrivimi)\s+(?:la scritta\s+)?(.+?)\s+sullo schermo\Z", re.I))
+_NOTE = re.compile(r"(?:metti|mettimi|crea|aggiungi|attacca|scrivi)\s+(?:(?:una|un)\s+)?(?:nota|post[ -]?it)"
+                   r"(?:\s+sullo schermo(?:\s*[:,]\s*|\s+)|\s*:\s*|\s+(?:che dice|con scritto)\s+)"
+                   r"(?:che dice\s+|con scritto\s+)?(.+)\Z", re.I)
+_DRAW = re.compile(r"(?:disegna|disegnami|fai|fammi)\s+(?:un|una)\s+(cerchio|riquadro|quadrato|linea|freccia|cuore|stella|"
+                   r"spunta|croce|faccina)(?:\s+(giall[oa]|ross[oa]|verde|blu|bianc[oa]|ner[oa]|rosa))?\s+sullo schermo\Z", re.I)
+# "metti Firefox sullo schermo", "porta la calcolatrice in primo piano": aprire e mostrare
+_SHOW = re.compile(r"(?:metti|mettimi|porta|portami|mostra|mostrami|fammi vedere)\s+(?:(?:il|la|lo|the)\s+|l'\s*)?"
+                   r"([\w .+-]{2,30}?)\s+(?:sullo schermo|in primo piano)\Z", re.I)
+_COLOR = {"gial": "giallo", "ross": "rosso", "verd": "verde", "blu": "blu", "bian": "bianco", "ner": "nero", "rosa": "rosa"}
+
+
+def _screen(phrase):
+    m = _NOTE.match(phrase)
+    if m:
+        return "note_on_screen", {"text": m.group(1).strip()}, None
+    m = _DRAW.match(phrase)
+    if m:
+        shape = m.group(1).lower().replace("quadrato", "riquadro")
+        color = next((v for k, v in _COLOR.items() if (m.group(2) or "").lower().startswith(k)), "giallo")
+        return "draw_on_screen", {"shape": shape, "color": color}, None
+    for rx in _WRITE:
+        m = rx.match(phrase)
+        if m:
+            return "write_on_screen", {"text": m.group(1).strip().strip('"«»“”')}, None
+    return None
+
+
 def clean(text, name=""):
     """La frase senza "ehi Nexus", "per favore" e punteggiatura."""
     prefix = re.compile(_PREFIX.format(name=re.escape(name or "nexus")), re.I)
@@ -107,6 +138,9 @@ def match(text, name="", cfg=None, find_app=None):
     timer = _timers(phrase)
     if timer:
         return timer
+    screen = _screen(phrase)
+    if screen:
+        return screen
     m = _HERE.match(phrase)
     if m and not _NOT_APPS.search(m.group(1)):
         return "window_action", {"app": m.group(1).strip(), "action": "porta_qui"}, "Eccola."
@@ -126,7 +160,7 @@ def match(text, name="", cfg=None, find_app=None):
     if m and len(m.group(1).split()) <= 3 and not _NOT_APPS.search(m.group(1)) \
             and not _NOT_SOFTWARE.search(m.group(1)):
         return "install_app", {"name": m.group(1).strip()}, None
-    m = _OPEN.match(phrase)
+    m = _OPEN.match(phrase) or _SHOW.match(phrase)
     if m and len(m.group(1).split()) <= 3 and not _NOT_APPS.search(m.group(1)):
         wanted = m.group(1).strip()
         if find_app is None:

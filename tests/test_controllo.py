@@ -302,5 +302,71 @@ class Terminale(unittest.TestCase):
         m = instant.match("Mi apri Google Calendar.", "Jimmy", None, lambda n, c: None)
         self.assertEqual(m[:2], ("open_app", {"name": "Google Calendar"}))
 
+
+class Schermo(unittest.TestCase):
+    def test_frasi_per_scrivere_disegnare_e_note(self):
+        from nexus import instant
+        none = lambda n, c: None
+        for text, want in (
+                ("Scrivi ciao a tutti sullo schermo.", ("write_on_screen", {"text": "ciao a tutti"})),
+                ("Jimmy, scrivi sullo schermo: torno subito", ("write_on_screen", {"text": "torno subito"})),
+                ("Metti una nota: chiama Marco", ("note_on_screen", {"text": "chiama Marco"})),
+                ("Attacca un post-it sullo schermo comprare il latte", ("note_on_screen", {"text": "comprare il latte"})),
+                ("Disegna un cuore rosso sullo schermo", ("draw_on_screen", {"shape": "cuore", "color": "rosso"})),
+                ("Disegnami un quadrato sullo schermo", ("draw_on_screen", {"shape": "riquadro", "color": "giallo"})),
+                ("Cancella le note", ("clear_drawings", {})), ("Pulisci lo schermo", ("clear_drawings", {}))):
+            self.assertEqual(instant.match(text, "Jimmy", None, none)[:2], want, text)
+        for text in ("Scrivi una nota di ringraziamento a Marco", "Scrivi una mail a Luca", "Disegna un gatto"):
+            self.assertIsNone(instant.match(text, "Jimmy", None, none), text)
+
+    def test_metti_sullo_schermo_apre(self):
+        from nexus import instant
+        app = lambda name, cfg: {"name": "Calcolatrice"}
+        for text in ("Metti la calcolatrice sullo schermo.", "Porta la calcolatrice in primo piano"):
+            self.assertEqual(instant.match(text, "Jimmy", None, app)[:2], ("open_app", {"name": "calcolatrice"}), text)
+
+    def test_figure(self):
+        from nexus.tools import guide
+        for shape in guide.DRAWINGS:
+            if shape != "percorso":
+                self.assertTrue(guide.drawing(shape)["strokes"], shape)
+        self.assertEqual(guide.drawing("freccia", 100, 200, x2=500, y2=600),
+                         {"kind": "path", "strokes": [[[100, 200], [500, 600]]], "arrow": True})
+        self.assertEqual(guide.drawing("percorso", points="(10,20) 30,40; rotto 9999,-5")["strokes"],
+                         [[[10, 20], [30, 40], [1000, 0]]])
+        self.assertIsNone(guide.drawing("percorso", points="10,10"))
+        self.assertIsNone(guide.drawing("gatto"))
+        self.assertEqual(guide.drawing("cerchio", "nan", None)["center"], [500, 500])
+
+    def test_la_finestra_nuova_va_davanti(self):
+        from nexus.tools import windows
+        old = {"id": 1, "app_id": "a.desktop"}
+        new = {"id": 2, "app_id": "org.gnome.Calculator.desktop"}
+        done = []
+        fake = mock.Mock(windows=lambda: [old, new], action=lambda i, a: done.append((i, a)) or True)
+        with mock.patch.object(windows, "gnome", fake):
+            self.assertTrue(windows.show_new_window({1}, "org.gnome.Calculator", wait=0))
+            self.assertIs(windows.show_new_window({1, 2}, "x", wait=0), False)
+            self.assertIsNone(windows.show_new_window(None, "x"))
+        self.assertEqual(done, [(2, "activate")])
+
+    def test_ritaglio_attorno_al_mouse(self):
+        import tempfile
+        from PIL import Image
+        from nexus.tools import screen
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(screen, "CACHE", Path(d)):
+            shot = Path(d) / "shot.png"
+            Image.new("RGB", (3840, 2400), "white").save(shot)
+            for point in ((0, 0), (960, 600), (1919, 1199)):       # anche agli angoli il ritaglio resta intero
+                with Image.open(screen.mouse_crop(shot, *point, 1920, 1200)) as out:
+                    self.assertEqual(out.size, (1024, 640), point)
+
+    def test_disegnare_non_conta_come_usare_il_mouse(self):
+        for name in ("draw_on_screen", "write_on_screen", "note_on_screen"):
+            self.assertIn(name, REGISTRY)
+            self.assertIn(name, tasks.SCREEN)
+            self.assertNotIn(name, tasks.CONTROLS)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -188,12 +188,13 @@ def open_in_browser(ctx, url):
         exe = _win_browsers().get(b, {}).get("exe") if b else None
         popen([exe, url]) if exe else open_path(url)
         return
-    from .windows import bring_app_here
+    from .windows import bring_app_here, window_ids, show_new_window
     mine = b or _default_browser()
-    if mine:
-        bring_app_here({"id": mine})             # il browser viene da te, e la scheda si apre in quella finestra
+    here = mine and bring_app_here({"id": mine})  # il browser viene da te, e la scheda si apre in quella finestra
+    before = None if here else window_ids()
     cmd = ["gtk-launch", b, url] if b else ["xdg-open", url]
     subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    show_new_window(before, mine or "")           # browser chiuso: la sua finestra va portata davanti
 
 
 # siti che si chiamano come un programma: "apri Google Calendar" apre il sito se non c'è un'app con quel nome
@@ -272,11 +273,15 @@ def open_app(ctx, name):
         return (f"Non ho trovato nessuna app chiamata '{name}'. Se è un sito, aprilo con open_url; "
                 "se non sai l'indirizzo usa web_search.")
     ctx.step("🚀", f"Apro {app['name']}")
-    from .windows import bring_app_here
+    from .windows import bring_app_here, window_ids, show_new_window
     if bring_app_here(app):
         return f"{app['name']} era già aperta: l'ho portata qui."
+    before = window_ids()
     launch_app(app)
-    return f"Ho aperto {app['name']}."
+    shown = show_new_window(before, app["id"])
+    if shown is False:
+        return f"Ho avviato {app['name']}, ma non vedo ancora nessuna sua finestra."
+    return f"Ho aperto {app['name']}." + (" È in primo piano." if shown else "")
 
 
 @tool("open_url", "Apre un sito web nel browser.",
