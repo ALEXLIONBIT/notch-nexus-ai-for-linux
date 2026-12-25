@@ -313,7 +313,12 @@ class Schermo(unittest.TestCase):
                 ("Metti una nota: chiama Marco", ("note_on_screen", {"text": "chiama Marco"})),
                 ("Attacca un post-it sullo schermo comprare il latte", ("note_on_screen", {"text": "comprare il latte"})),
                 ("Disegna un cuore rosso sullo schermo", ("draw_on_screen", {"shape": "cuore", "color": "rosso"})),
-                ("Disegnami un quadrato sullo schermo", ("draw_on_screen", {"shape": "riquadro", "color": "giallo"})),
+                ("Disegnami un quadrato sullo schermo", ("draw_on_screen", {"shape": "riquadro"})),
+                ("Mi disegno un pupazzo di neve sullo schermo.", ("draw_on_screen", {"shape": "pupazzo_di_neve"})),
+                ("Fammi un albero di Natale sullo schermo", ("draw_on_screen", {"shape": "albero_di_natale"})),
+                ("Disegna Babbo Natale sullo schermo", ("draw_on_screen", {"shape": "babbo_natale"})),
+                ("Disegnami un cane sullo schermo", ("draw_on_screen", {"shape": "cane"})),
+                ("Prendi appunti Marco.", ("note_on_screen", {"text": "Marco"})),
                 ("Cancella le note", ("clear_drawings", {})), ("Pulisci lo schermo", ("clear_drawings", {}))):
             self.assertEqual(instant.match(text, "Jimmy", None, none)[:2], want, text)
         for text in ("Scrivi una nota di ringraziamento a Marco", "Scrivi una mail a Luca", "Disegna un gatto"):
@@ -338,6 +343,24 @@ class Schermo(unittest.TestCase):
         self.assertIsNone(guide.drawing("gatto"))
         self.assertEqual(guide.drawing("cerchio", "nan", None)["center"], [500, 500])
 
+    def test_figure_da_svg(self):
+        from nexus.tools import pictures
+        for name, svg in pictures.PICTURES.items():
+            items = pictures.picture(svg)
+            points = [p for i in items for s in i["strokes"] for p in s]
+            self.assertGreater(len(points), 30, name)
+            self.assertLessEqual(max(abs(v) for p in points for v in p), 226, name)     # sta nel formato chiesto
+        items = pictures.picture('<svg xmlns="http://www.w3.org/2000/svg"><g stroke="#ff0000"><path d="M0 0 h10 v10 z"/>'
+                                 '</g><circle cx="5" cy="5" r="2" fill="white"/></svg>', size=100)
+        self.assertEqual([i["color"] for i in items], ["rosso", "bianco"])
+        self.assertEqual(items[0]["strokes"][0], [[-50, -50], [50, -50], [50, 50], [-50, -50]])
+        # come lo scrive un modello piccolo: un attributo ripetuto, un elemento rotto, tutto nero
+        items = pictures.picture('<line x1="0" y1="0" x2="10" y1="10" stroke="black"/><circle cx= r="x"/>', size=100)
+        self.assertEqual(items[0]["strokes"], [[[-50, -50], [50, 50]]])
+        self.assertEqual(items[0]["color"], "giallo")
+        for bad in ("", "un gatto", "<circle r='0'/>", "<text>ciao</text>", "<path d='M 1'/>"):
+            self.assertEqual(pictures.picture(bad), [], bad)
+
     def test_la_finestra_nuova_va_davanti(self):
         from nexus.tools import windows
         old = {"id": 1, "app_id": "a.desktop"}
@@ -361,11 +384,43 @@ class Schermo(unittest.TestCase):
                 with Image.open(screen.mouse_crop(shot, *point, 1920, 1200)) as out:
                     self.assertEqual(out.size, (1024, 640), point)
 
+    def test_estensione_vecchia_lo_dice(self):
+        from nexus.tools import guide
+        ctx = mock.Mock()
+        with mock.patch.object(guide, "gnome", mock.Mock(available=lambda: True, can_draw=lambda: False)):
+            for name, args in (("draw_on_screen", {"shape": "cuore"}), ("write_on_screen", {"text": "a"}),
+                               ("note_on_screen", {"text": "a"})):
+                self.assertTrue(REGISTRY[name][0](ctx, **args).startswith("Non posso ancora disegnare"), name)
+        ctx.n.bus.emit.assert_not_called()
+
     def test_disegnare_non_conta_come_usare_il_mouse(self):
-        for name in ("draw_on_screen", "write_on_screen", "note_on_screen"):
+        for name in ("draw_on_screen", "draw_picture", "write_on_screen", "note_on_screen"):
             self.assertIn(name, REGISTRY)
             self.assertIn(name, tasks.SCREEN)
             self.assertNotIn(name, tasks.CONTROLS)
+
+
+
+class NessunaChiave(unittest.TestCase):
+    def test_toglie_la_chiave_salvata(self):
+        from nexus import main
+
+        class Cfg(dict):
+            def get_provider(self, i):
+                return next((p for p in self["providers"] if p["id"] == i), None)
+            def save(self): pass
+            def public(self): return {}
+
+        def save(**draft):
+            old = {"id": "a", "name": "A", "kind": "openai", "api_key": "segreta"}
+            app = mock.Mock(cfg=Cfg(providers=[old], provider="a"))
+            main.Nexus.provider_command(app, "provider_save", {"provider": {"id": "a", **draft}})
+            return old
+
+        self.assertEqual(save(api_key="")["api_key"], "segreta")               # campo vuoto: la tiene
+        saved = save(api_key="", no_key=True)
+        self.assertEqual(saved["api_key"], "")
+        self.assertNotIn("no_key", saved)
 
 
 if __name__ == "__main__":

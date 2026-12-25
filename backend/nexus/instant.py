@@ -95,13 +95,22 @@ def _timers(phrase):
 
 
 # scrivere, disegnare e attaccare note: senza "sullo schermo" (o i due punti) decide il modello
+_JOT = re.compile(r"(?:prendi|segna|segnati)\s+(?:(?:un|una)\s+)?(?:appunt[oi]|nota)\s*:?\s+(.+)\Z", re.I)
 _WRITE = (re.compile(r"(?:scrivi|scrivimi) sullo schermo\s*[:,]?\s+(?:che |la scritta |con scritto )?(.+)\Z", re.I),
           re.compile(r"(?:scrivi|scrivimi)\s+(?:la scritta\s+)?(.+?)\s+sullo schermo\Z", re.I))
-_NOTE = re.compile(r"(?:metti|mettimi|crea|aggiungi|attacca|scrivi)\s+(?:(?:una|un)\s+)?(?:nota|post[ -]?it)"
+_NOTE = re.compile(r"(?:metti|mettimi|crea|aggiungi|attacca|scrivi)\s+(?:(?:una|un)\s+)?(?:nota|post[ -]?it|appunt[oi])"
                    r"(?:\s+sullo schermo(?:\s*[:,]\s*|\s+)|\s*:\s*|\s+(?:che dice|con scritto)\s+)"
                    r"(?:che dice\s+|con scritto\s+)?(.+)\Z", re.I)
-_DRAW = re.compile(r"(?:disegna|disegnami|fai|fammi)\s+(?:un|una)\s+(cerchio|riquadro|quadrato|linea|freccia|cuore|stella|"
-                   r"spunta|croce|faccina)(?:\s+(giall[oa]|ross[oa]|verde|blu|bianc[oa]|ner[oa]|rosa))?\s+sullo schermo\Z", re.I)
+# le cose che NEXUS sa già disegnare, senza chiedere al modello (l'ordine conta: "albero di natale" prima di "albero")
+_SHAPES = {"pupazzo di neve": "pupazzo_di_neve", "albero di natale": "albero_di_natale", "cerchio": "cerchio",
+           "riquadro": "riquadro", "quadrato": "riquadro", "linea": "linea", "freccia": "freccia", "cuore": "cuore",
+           "stella": "stella", "spunta": "spunta", "croce": "croce", "faccina": "faccina", "casa": "casa",
+           "albero": "albero", "sole": "sole", "fiore": "fiore", "gatto": "gatto", "luna": "luna", "nuvola": "nuvola",
+           "macchina": "macchina", "regalo": "regalo", "cane": "cane", "cagnolino": "cane", "gattino": "gatto",
+           "bicicletta": "bicicletta", "bici": "bicicletta", "pesce": "pesce", "babbo natale": "babbo_natale"}
+_DRAW = re.compile(r"(?:(?:mi|puoi)\s+)?(?:disegna|disegnami|disegni|disegno|disegnare|fai|fare|fammi)\s+(?:(?:un|una|uno|il)\s+)?("
+                   + "|".join(_SHAPES) + r")(?:\s+(giall[oa]|ross[oa]|verde|blu|bianc[oa]|ner[oa]|rosa))?"
+                   r"\s+(?:sullo|sul mio|nello) schermo\Z", re.I)
 # "metti Firefox sullo schermo", "porta la calcolatrice in primo piano": aprire e mostrare
 _SHOW = re.compile(r"(?:metti|mettimi|porta|portami|mostra|mostrami|fammi vedere)\s+(?:(?:il|la|lo|the)\s+|l'\s*)?"
                    r"([\w .+-]{2,30}?)\s+(?:sullo schermo|in primo piano)\Z", re.I)
@@ -109,14 +118,13 @@ _COLOR = {"gial": "giallo", "ross": "rosso", "verd": "verde", "blu": "blu", "bia
 
 
 def _screen(phrase):
-    m = _NOTE.match(phrase)
+    m = _NOTE.match(phrase) or _JOT.match(phrase)          # "prendi appunti Marco": un post-it, non un file
     if m:
         return "note_on_screen", {"text": m.group(1).strip()}, None
     m = _DRAW.match(phrase)
     if m:
-        shape = m.group(1).lower().replace("quadrato", "riquadro")
-        color = next((v for k, v in _COLOR.items() if (m.group(2) or "").lower().startswith(k)), "giallo")
-        return "draw_on_screen", {"shape": shape, "color": color}, None
+        color = next((v for k, v in _COLOR.items() if (m.group(2) or "").lower().startswith(k)), "")
+        return "draw_on_screen", {"shape": _SHAPES[m.group(1).lower()], **({"color": color} if color else {})}, None
     for rx in _WRITE:
         m = rx.match(phrase)
         if m:

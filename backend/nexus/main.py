@@ -906,7 +906,9 @@ class Nexus:
         if t == "provider_save":
             p = dict(msg.get("provider", {}))
             old = cfg.get_provider(p.get("id")) if p.get("id") else None
-            if not p.get("api_key") and old:             # chiave vuota = tieni quella salvata
+            if p.pop("no_key", False):                   # tasto "Nessuna chiave": si toglie anche quella salvata
+                p["api_key"] = ""
+            elif not p.get("api_key") and old:           # chiave vuota = tieni quella salvata
                 p["api_key"] = old.get("api_key", "")
             p.setdefault("kind", PRESETS.get(p.get("preset"), {}).get("kind", "openai"))
             p.pop("api_key_hint", None)
@@ -932,7 +934,9 @@ class Nexus:
             # provider da provare: quello salvato (per id) con eventuali modifiche non ancora salvate
             p = dict(cfg.get_provider(msg.get("id")) or {})
             draft = msg.get("provider") or {}
-            p.update({k: v for k, v in draft.items() if v not in ("", None) and k != "api_key_hint"})
+            p.update({k: v for k, v in draft.items() if v not in ("", None) and k not in ("api_key_hint", "no_key")})
+            if draft.get("no_key"):
+                p["api_key"] = ""
             p.setdefault("kind", PRESETS.get(p.get("preset"), {}).get("kind", "openai"))
             try:
                 # alcuni servizi (Gemini) li chiamano "models/gemini-2.5-flash": per chiederli basta il nome

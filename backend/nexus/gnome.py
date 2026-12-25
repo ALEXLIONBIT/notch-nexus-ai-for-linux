@@ -98,6 +98,14 @@ def available():
         return False
 
 
+def can_draw():
+    """L'estensione IN FUNZIONE sa disegnare? Quella caricata prima di un aggiornamento no, finché non si rientra."""
+    try:
+        return _call("Version", timeout_ms=2000)[0] >= 2
+    except (RuntimeError, OSError):
+        return False
+
+
 def screenshot():
     return _call("Screenshot")[0]
 

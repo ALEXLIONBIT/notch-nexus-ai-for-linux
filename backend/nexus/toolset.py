@@ -34,7 +34,7 @@ GROUPS = [
     (r"pagina|articolo|sito|notizi|che dice|riassum", {"read_webpage"}),
     (r"modello|modelli|cervello|model\b|modalit|automode", {"ai_models", "set_mode"}),
     (r"sullo schermo|disegn|post.?it|\bnot[ae]\b|evidenzi|cerchi[ao]|freccia|segni|scritt[ae]|cancella i",
-     {"draw_on_screen", "write_on_screen", "note_on_screen", "clear_drawings"}),
+     {"draw_on_screen", "draw_picture", "write_on_screen", "note_on_screen", "clear_drawings"}),
     (r"cos'? ?[èe]\b|che cos|che roba|sotto il mouse|sto indicando|sto puntando|indico", {"look_screen"}),
 ]
 # i tool del browser sono tanti (~4.000 token): solo quando si lavora DENTRO una pagina

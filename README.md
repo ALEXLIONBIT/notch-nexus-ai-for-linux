@@ -41,7 +41,8 @@ Con un clic diventa un **casco robot a schermo intero** con il volto a LED, comp
 - **Ti indica dove cliccare** (GNOME): "dove attivo il tema scuro?" → cerchi, frecce e note sullo schermo
 - **Disegna e scrive sullo schermo** (GNOME): "disegna un cuore rosso sullo schermo", "scrivi torno subito sullo
   schermo", "metti una nota: chiamare Marco". Restano finché dici "pulisci lo schermo" (le note hanno la ×) e i clic
-  passano alle finestre sotto
+  passano alle finestre sotto. Ha figure pronte (pupazzo di neve, albero di Natale, casa, gatto, cane, bicicletta…); il
+  resto lo disegna il modello, e con un modello piccolo viene più approssimativo
 - **"Cos'è questo?"** (GNOME): indica col mouse e chiedi; guarda da vicino la zona attorno al puntatore
 - **App in primo piano** (GNOME): "apri la calcolatrice" o "metti Calendar sullo schermo" la mostrano davanti alle altre
 - **Finestre**: "metti Firefox a destra e LibreOffice Writer a sinistra", massimizza, riduci, chiudi

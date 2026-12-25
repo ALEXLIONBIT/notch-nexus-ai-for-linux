@@ -4,13 +4,23 @@ finché non le togli). Niente blocca i clic tranne la × delle note. Disegna l'e
 import math
 
 from . import tool
+from .pictures import PICTURES, picture
 from .. import gnome
 from ..osys import IS_WIN
 
 SHAPES = ("cerchio", "riquadro", "freccia")
 DRAWINGS = ("cerchio", "riquadro", "linea", "freccia", "cuore", "stella", "spunta", "croce", "faccina", "percorso")
 COLORS = ("giallo", "rosso", "verde", "blu", "bianco", "nero", "rosa")
-ONLY_GNOME = "Per disegnare sullo schermo serve GNOME con l'estensione «NEXUS notch» attiva."
+ONLY_GNOME = "Non posso disegnare sullo schermo: serve GNOME con l'estensione «NEXUS notch» attiva."
+OLD_EXTENSION = ("Non posso ancora disegnare: GNOME sta usando la versione vecchia dell'estensione di NEXUS. "
+                 "Esci dalla sessione (Esci, non solo blocca lo schermo) e rientra.")
+
+
+def _cannot_draw():
+    """Perché adesso non si può disegnare, o "" se si può."""
+    if not gnome.available():
+        return ONLY_GNOME
+    return "" if gnome.can_draw() else OLD_EXTENSION
 
 
 def _clamp(v, default=500.0):
@@ -75,7 +85,12 @@ def drawing(shape, x=500, y=500, size=200, x2=None, y2=None, points=""):
 
 def _draw(ctx, item, step):
     ctx.step("✏️", step)
-    ctx.n.bus.emit("draw", items=[item])
+    ctx.n.bus.emit("draw", items=item if isinstance(item, list) else [item])
+
+
+def _figure_size(size):
+    """Una figura con i particolari (un pupazzo di neve) sotto un certo formato non si capisce."""
+    return max(350.0, min(900.0, _clamp(size, 450)))
 
 
 def _from_element(ident):
@@ -98,8 +113,9 @@ if not IS_WIN:
            "label": {"type": "string", "description": "nota breve, es. 'clicca qui'"},
            "shape": {"type": "string", "enum": list(SHAPES)}})
     def show_on_screen(ctx, id=None, x=None, y=None, label="", shape="cerchio"):
-        if not gnome.available():
-            return "La guida a schermo funziona solo su GNOME con l'estensione «NEXUS notch»: spiega a parole dov'è."
+        why = _cannot_draw()
+        if why:
+            return why + " Intanto spiega a parole dov'è."
         size = None
         if id is not None:
             found = _from_element(id)
@@ -118,20 +134,48 @@ if not IS_WIN:
 
 
     @tool("draw_on_screen", "Disegna sopra lo schermo (per creare un'immagine come file usa invece generate_image). "
-          "Coordinate 0-1000: x,y è il centro della figura (o l'inizio di linea e freccia, che finiscono in x2,y2). "
-          "Con shape=percorso dai points, es. '100,100 200,150 300,120'. Il disegno resta finché non lo togli.",
-          {"shape": {"type": "string", "enum": list(DRAWINGS)}, "x": {"type": "number"}, "y": {"type": "number"},
-           "size": {"type": "number", "description": "grandezza 0-1000, di solito 200"},
+          "Se la cosa chiesta non è tra le shape (es. una bicicletta, un cane) usa draw_picture: NON arrangiarti con "
+          "linea o percorso. Coordinate 0-1000: x,y è il centro (o l'inizio di linea e freccia, che finiscono in x2,y2). "
+          "Il disegno resta finché non lo togli.",
+          {"shape": {"type": "string", "enum": list(DRAWINGS) + list(PICTURES)},
+           "x": {"type": "number"}, "y": {"type": "number"},
+           "size": {"type": "number", "description": "grandezza 0-1000; lascia vuoto per quella giusta"},
            "x2": {"type": "number"}, "y2": {"type": "number"}, "points": {"type": "string"},
            "color": {"type": "string", "enum": list(COLORS)}}, ["shape"])
-    def draw_on_screen(ctx, shape, x=500, y=500, size=200, x2=None, y2=None, points="", color="giallo"):
-        if not gnome.available():
-            return ONLY_GNOME
-        item = drawing(shape, x, y, size, x2, y2, points)
-        if item is None:
-            return f"Non so disegnare '{shape}': scegli tra {', '.join(DRAWINGS)} (per percorso servono almeno due punti)."
-        item["color"] = color if color in COLORS else "giallo"
-        _draw(ctx, item, f"Disegno: {shape}")
+    def draw_on_screen(ctx, shape, x=500, y=500, size=None, x2=None, y2=None, points="", color=""):
+        why = _cannot_draw()
+        if why:
+            return why
+        color = color if color in COLORS else ""
+        name = str(shape).strip().lower().replace(" ", "_")
+        if name in PICTURES:                                 # figure pronte, nei loro colori
+            item = picture(PICTURES[name], _clamp(x), _clamp(y), _figure_size(size), color or None)
+        else:
+            item = drawing(shape, x, y, _clamp(size, 200), x2, y2, points)
+            if item is None:
+                return (f"Non so disegnare '{shape}' con draw_on_screen: usa draw_picture con un SVG "
+                        "(per percorso servono almeno due punti).")
+            item["color"] = color or "giallo"
+        _draw(ctx, item, f"Disegno: {name.replace('_', ' ')}")
+        return "Disegnato sullo schermo."
+
+
+    @tool("draw_picture", "Disegna sopra lo schermo QUALSIASI cosa (animali, oggetti, persone, scene) a partire da un "
+          "SVG che scrivi tu: riquadro 100x100, solo contorni, con circle, ellipse, rect, line, polygon e path "
+          "(comandi M L Q C Z). Dai a ogni elemento stroke = white, black, red, green, blue, yellow o pink. Usa almeno "
+          "6-15 elementi perché si riconosca. Es: <circle cx='30' cy='70' r='18' stroke='white'/>"
+          "<path d='M30 70 L50 40 L70 70' stroke='red'/>",
+          {"subject": {"type": "string", "description": "cosa rappresenta"},
+           "svg": {"type": "string", "description": "gli elementi SVG"},
+           "x": {"type": "number"}, "y": {"type": "number"}, "size": {"type": "number"}}, ["subject", "svg"])
+    def draw_picture(ctx, subject, svg, x=500, y=500, size=None):
+        why = _cannot_draw()
+        if why:
+            return why
+        items = picture(svg, _clamp(x), _clamp(y), _figure_size(size))
+        if not items:
+            return "Non sono riuscito a leggere il disegno: riscrivi l'SVG con circle, rect, line, polygon o path."
+        _draw(ctx, items, f"Disegno: {str(subject)[:40]}")
         return "Disegnato sullo schermo."
 
 
@@ -140,8 +184,9 @@ if not IS_WIN:
           {"text": {"type": "string"}, "x": {"type": "number", "description": "0-1000, centro della scritta"},
            "y": {"type": "number"}, "color": {"type": "string", "enum": list(COLORS)}}, ["text"])
     def write_on_screen(ctx, text, x=500, y=500, color="giallo"):
-        if not gnome.available():
-            return ONLY_GNOME
+        why = _cannot_draw()
+        if why:
+            return why
         text = str(text).strip()[:200]
         if not text:
             return "Cosa devo scrivere?"
@@ -153,8 +198,9 @@ if not IS_WIN:
     @tool("note_on_screen", "Attacca sullo schermo una nota (un post-it) che resta finché l'utente non la chiude.",
           {"text": {"type": "string"}, "x": {"type": "number"}, "y": {"type": "number"}}, ["text"])
     def note_on_screen(ctx, text, x=None, y=None):
-        if not gnome.available():
-            return ONLY_GNOME
+        why = _cannot_draw()
+        if why:
+            return why
         text = str(text).strip()[:400]
         if not text:
             return "Cosa scrivo nella nota?"

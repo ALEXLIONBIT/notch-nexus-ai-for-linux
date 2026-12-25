@@ -11,6 +11,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 const NAME = 'dev.nexus.Shell';
 const PATH = '/dev/nexus/Shell';
 const XML = `<node><interface name="${NAME}">
+  <method name="Version"><arg type="i" direction="out"/></method>
   <method name="Screenshot"><arg type="s" direction="out"/></method>
   <method name="ListWindows"><arg type="s" direction="out"/></method>
   <method name="PlaceWindow"><arg type="u" direction="in"/><arg type="d" direction="in"/><arg type="d" direction="in"/>
@@ -78,6 +79,12 @@ export class Control {
             console.warn(`NEXUS: ${e.message}\n${e.stack}`);
             invocation.return_dbus_error(`${NAME}.Failed`, e.message);
         });
+    }
+
+    // cambia quando l'estensione impara cose nuove: GNOME ricarica il codice solo dopo un nuovo accesso, e NEXUS
+    // deve poter dire che quella in funzione è ancora la vecchia (2 = disegni, scritte e note)
+    VersionAsync(_params, invocation) {
+        this._reply(invocation, () => new GLib.Variant('(i)', [2]));
     }
 
     ScreenshotAsync(_params, invocation) {

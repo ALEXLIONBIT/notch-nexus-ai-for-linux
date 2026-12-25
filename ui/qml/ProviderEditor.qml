@@ -11,6 +11,8 @@ Rectangle {
     signal closed()
 
     property string preset: "ollama"
+    property bool noKey: false           // "Nessuna chiave": non si manda niente e quella salvata si toglie
+    readonly property bool hasSaved: !!(editing && editing.api_key_hint)
     readonly property var pr: s.presets[preset] || ({ kind: "openai", needs_key: false, base_url: "", model: "", label: "" })
     readonly property color field: s.dark ? "#1c1f24" : "#eef1f4"
 
@@ -20,6 +22,7 @@ Rectangle {
         nameF.text = p ? p.name : (s.presets.ollama ? s.presets.ollama.label : "")
         urlF.text = p ? p.base_url : (s.presets.ollama ? s.presets.ollama.base_url : "")
         keyF.text = ""
+        noKey = false
         modelF.text = p ? p.model : (s.presets.ollama ? s.presets.ollama.model : "")
         s.providerModels = []; s.providerMsg = ""
     }
@@ -33,7 +36,7 @@ Rectangle {
     }
     function draft() {
         return { id: editing ? editing.id : "", name: nameF.text.trim() || pr.label, preset: preset, kind: pr.kind,
-                 base_url: urlF.text.trim(), api_key: keyF.text.trim(), model: modelF.text.trim() }
+                 base_url: urlF.text.trim(), api_key: noKey ? "" : keyF.text.trim(), no_key: noKey, model: modelF.text.trim() }
     }
 
     radius: 22
@@ -90,14 +93,21 @@ Rectangle {
         Field { id: nameF; placeholderText: tr.t("Es. PC fisso in salotto") }
         Label2 { text: tr.t("Indirizzo (URL)") }
         Field { id: urlF; placeholderText: "http://100.64.0.2:11434"; onEditingFinished: autoLoad.restart() }
-        Label2 { text: pe.editing && pe.editing.api_key_hint ? tr.t("Chiave API (salvata: ") + pe.editing.api_key_hint + tr.t(", lascia vuoto per tenerla)") : tr.t("Chiave API")  }
-        Field { id: keyF; echoMode: TextInput.Password
-                placeholderText: pe.pr.needs_key ? tr.t("sk-…") : tr.t("Facoltativa (se il server la chiede)")
-                onTextChanged: autoLoad.restart() }
+        Label2 { text: pe.hasSaved && !pe.noKey ? tr.t("Chiave API (salvata: ") + pe.editing.api_key_hint + tr.t(", lascia vuoto per tenerla)") : tr.t("Chiave API")  }
+        RowLayout {
+            Layout.fillWidth: true; spacing: 6
+            Field { id: keyF; echoMode: TextInput.Password; enabled: !pe.noKey; opacity: pe.noKey ? 0.6 : 1
+                    placeholderText: pe.noKey ? (pe.hasSaved ? tr.t("Salvando, la chiave salvata viene tolta") : tr.t("Nessuna chiave: non viene inviata"))
+                                   : pe.pr.needs_key ? tr.t("sk-…") : tr.t("Facoltativa (se il server la chiede)")
+                    onTextChanged: autoLoad.restart() }
+            IconButton { text: tr.t("Nessuna chiave"); size: 36
+                tint: pe.noKey ? "#0b1015" : pe.s.ink; fill: pe.noKey ? pe.s.led : pe.field
+                onClicked: { pe.noKey = !pe.noKey; if (pe.noKey) keyF.text = ""; autoLoad.restart() } }
+        }
         // appena ci sono indirizzo e chiave, carica da solo l'elenco dei modelli disponibili
         Timer {
             id: autoLoad; interval: 900
-            onTriggered: if (urlF.text.trim() && (keyF.text.trim().length > 8 || (pe.editing && pe.editing.api_key_hint) || !pe.pr.needs_key)) {
+            onTriggered: if (urlF.text.trim() && (pe.noKey || keyF.text.trim().length > 8 || pe.hasSaved || !pe.pr.needs_key)) {
                 pe.s.providerMsg = tr.t("Carico i modelli disponibili…")
                 pe.s.send("provider_models", { id: pe.editing ? pe.editing.id : "", provider: pe.draft() })
             }
