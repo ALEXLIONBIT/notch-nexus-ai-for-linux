@@ -541,6 +541,7 @@ def ui_main():
         eng.rootContext().setContextProperty("clip", clip)
         tr = ui.Tr()
         eng.rootContext().setContextProperty("tr", tr)
+        eng.rootContext().setContextProperty("shellNotch", False)     # come app.py fuori da GNOME
         eng.addImportPath(str(ui.HERE / "qml"))
         eng.load(QUrl.fromLocalFile(str(ui.HERE / "qml" / "MainPlain.qml")))
         QTimer.singleShot(1500, lambda: qapp.exit(0))
