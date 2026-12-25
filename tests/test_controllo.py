@@ -343,6 +343,77 @@ class Schermo(unittest.TestCase):
         self.assertIsNone(guide.drawing("gatto"))
         self.assertEqual(guide.drawing("cerchio", "nan", None)["center"], [500, 500])
 
+    def test_evento_in_calendario(self):
+        from datetime import datetime
+        from urllib.parse import parse_qs, urlparse
+        from nexus import instant
+        from nexus.tools import events
+        none = lambda n, c: None
+        for text, args in (
+                ("Su Google Calendar crea un evento fra un'ora chiamato Marco.", {"title": "Marco", "in_minutes": 60}),
+                ("Jimmy, fai un evento chiamato cena con Luca tra 30 minuti", {"title": "cena con Luca", "in_minutes": 30}),
+                ("Metti un appuntamento domani alle 18 e mezza chiamato dentista",
+                 {"title": "dentista", "time": "18:30", "date": "domani"}),
+                ("Creami un evento chiamato Marco alle 9:15 su Google Calendar", {"title": "Marco", "time": "9:15"})):
+            self.assertEqual(instant.match(text, "Jimmy", None, none), ("calendar_event", args, None), text)
+        self.assertIsNone(instant.match("Crea un evento per Marco quando puoi", "Jimmy", None, none))
+        now = datetime(2026, 12, 25, 23, 30)
+        self.assertEqual(events.when(60, now=now), datetime(2026, 12, 26, 0, 30))
+        self.assertEqual(events.when(clock="18:00", now=now), datetime(2026, 12, 26, 18, 0))
+        self.assertEqual(events.when(clock="23:45", now=now), datetime(2026, 12, 25, 23, 45))
+        self.assertEqual(events.when(clock="9", day="2027-01-02", now=now), datetime(2027, 1, 2, 9, 0))
+        self.assertIsNone(events.when(now=now))
+        url = urlparse(events.template_url("Marco & co", datetime(2026, 12, 25, 22, 10)))
+        query = parse_qs(url.query)
+        self.assertEqual((url.hostname, query["text"], query["dates"]),
+                         ("calendar.google.com", ["Marco & co"], ["20261225T221000/20261225T231000"]))
+
+    def test_calendario_salva_solo_sulla_sua_pagina(self):
+        from nexus.tools import events
+
+        def run(*titles):
+            seen, pressed = list(titles), []
+            title = lambda: seen.pop(0) if len(seen) > 1 else seen[0]
+            ok = events._save("Posta", pressed.append, title=title, wait=0.05, settle=0, pause=lambda s: None)
+            return ok, pressed
+
+        editor, week = "Google Calendar - Dettagli evento — Firefox", "Google Calendar - Settimana — Firefox"
+        self.assertEqual(run("Posta", editor, editor, week), (True, ["ctrl+s"]))
+        self.assertEqual(run("Posta", "Accedi: Account Google"), (False, []))       # non ha fatto l'accesso
+        self.assertEqual(run(editor, "Terminale"), (False, []))                      # è passato ad altro
+
+    def test_server_di_casa(self):
+        from nexus.providers import self_hosted
+        for url in ("http://127.0.0.1:11434", "http://192.168.1.10:1234/v1", "http://100.111.169.63:11436/v1"):
+            self.assertTrue(self_hosted(url), url)
+        for url in ("https://api.openai.com/v1", "https://integrate.api.nvidia.com/v1", ""):
+            self.assertFalse(self_hosted(url), url)
+
+    def test_il_ripiego_non_cambia_la_scelta(self):
+        from nexus import brain
+        remote = {"id": "r", "name": "pc alo", "kind": "openai", "base_url": "http://100.64.0.2:1/v1", "model": "x"}
+        local = {"id": "l", "name": "qui", "kind": "ollama", "base_url": "http://127.0.0.1:11434", "model": "y"}
+
+        class Cfg(dict):
+            def active_provider(self): return next(p for p in self["providers"] if p["id"] == self["provider"])
+        used = []
+
+        def make(p, cfg):
+            def chat(*a):
+                used.append(p["id"])
+                if p["id"] == "r":
+                    raise RuntimeError("Request timed out")
+                return "ok", []
+            return mock.Mock(chat=chat)
+
+        b = object.__new__(brain.Brain)
+        b.cfg, b.tools, b.ctx = Cfg(provider="r", providers=[remote, local]), mock.Mock(schemas=[]), None
+        task = mock.Mock(cancelled=False, fallback=None, ctx=mock.Mock(confirm=lambda q: True))
+        with mock.patch.object(brain, "make_provider", make):
+            for _ in range(2):
+                self.assertEqual(b._chat([{"role": "user", "content": "ciao"}], task)[0], "ok")
+        self.assertEqual((used, b.cfg["provider"]), (["r", "l", "l"], "r"))
+
     def test_figure_da_svg(self):
         from nexus.tools import pictures
         for name, svg in pictures.PICTURES.items():

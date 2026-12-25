@@ -8,8 +8,10 @@ Formato interno dei messaggi (neutro):
    "tool_call_id": str?, "name": str?}                  # solo tool
 """
 import base64
+import ipaddress
 import json
 import uuid
+from urllib.parse import urlparse
 
 # preset mostrati nella UI quando aggiungi un provider
 PRESETS = {
@@ -50,6 +52,25 @@ def public(p):
     q["api_key_hint"] = mask(p.get("api_key", ""))
     q.pop("api_key", None)
     return q
+
+
+def self_hosted(url):
+    """Un server dell'utente (questo PC, rete di casa, Tailscale) e non un servizio a pagamento."""
+    host = urlparse(url or "").hostname or ""
+    if host == "localhost" or host.endswith((".local", ".lan", ".ts.net")):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.is_private or ip.is_loopback or ip in ipaddress.ip_network("100.64.0.0/10")
+
+
+def _no_images(msgs):
+    """Per i modelli senza vista: le immagini si tolgono e si dice perché."""
+    return [{**{k: v for k, v in m.items() if k != "images"},
+             "content": (m.get("content") or "") + " (questo modello non vede le immagini: usa i testi "
+                        "letti, e se non bastano dillo all'utente)"} if m.get("images") else m for m in msgs]
 
 
 def _img_b64(path):
@@ -148,9 +169,7 @@ class OllamaProvider:
 
     def _chat(self, msgs, tools, is_cancelled):
         if any(m.get("images") for m in msgs) and not self._sees():     # es. MiniCPM: solo testo
-            msgs = [{**{k: v for k, v in m.items() if k != "images"},
-                     "content": (m.get("content") or "") + " (questo modello non vede le immagini: usa i testi "
-                                "letti, e se non bastano dillo all'utente)"} if m.get("images") else m for m in msgs]
+            msgs = _no_images(msgs)
         kw = dict(model=self.p["model"], messages=self._convert(msgs), tools=tools, options=self._options(),
                   keep_alive="30m", stream=True)
         try:
@@ -200,10 +219,29 @@ class OpenAIProvider:
                 out.append({"role": m["role"], "content": m.get("content", "")})
         return out
 
-    def chat(self, msgs, tools, is_cancelled):
-        stream = self.client.chat.completions.create(
+    _blind = set()           # (server, modello) che rifiutano le immagini
+
+    def warm(self, msgs, tools):
+        """Fa caricare il modello e leggere istruzioni e strumenti, chiedendo una sola parola."""
+        self.client.chat.completions.create(model=self.p["model"], messages=self._convert(msgs), tools=tools or None,
+                                            temperature=0.3, max_tokens=1)
+
+    def _create(self, msgs, tools):
+        return self.client.chat.completions.create(
             model=self.p["model"], messages=self._convert(msgs), tools=tools or None,
             temperature=0.3, stream=True)
+
+    def chat(self, msgs, tools, is_cancelled):
+        key = (self.p["base_url"], self.p["model"])
+        if key in self._blind:
+            msgs = _no_images(msgs)
+        try:
+            stream = self._create(msgs, tools)
+        except Exception as e:
+            if "image input is not supported" not in str(e) or key in self._blind:
+                raise
+            self._blind.add(key)
+            stream = self._create(_no_images(msgs), tools)
         content, acc = "", {}
         try:
             for chunk in stream:

@@ -12,6 +12,7 @@ CORE = {"run_shell", "open_app", "open_url", "web_search", "ui_elements", "ui_pr
 # (parole nella frase, strumenti da aggiungere). Italiano e inglese, radici delle parole.
 GROUPS = [
     (r"ascolt|parlato|conversazion", {"set_listening"}),
+    (r"calendari|calendar\b|\bevento\b|appuntament|riunion", {"calendar_event"}),
     (r"timer|promemoria|ricorda|sveglia|avvisami|manca|remind", {"list_reminders", "cancel_reminder"}),
     (r"scherm|clicc|click|vedi|vedere|guarda|leggi|legg|foto dello|screenshot|mouse|trascin|screen|drag|icona",
      {"look_screen", "click", "click_text", "read_screen_text", "drag", "move_mouse"}),

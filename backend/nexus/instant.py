@@ -132,6 +132,39 @@ def _screen(phrase):
     return None
 
 
+# "crea un evento su Google Calendar fra un'ora chiamato Marco": i pezzi arrivano in qualsiasi ordine
+_EVENT = re.compile(r"\b(?:crea|creami|fai|fammi|metti|mettimi|aggiungi|segna|segnami|fissa)\b.{0,40}?\b(?:evento|appuntamento)\b", re.I)
+_EVENT_IN = re.compile(r"\b(?:fra|tra)\s+(mezz[' ]?|un['’]?|\d{1,3}|" + "|".join(sorted(_NUMBERS, key=len, reverse=True))
+                       + r")\s*(minut[oi]|or[ae])\b", re.I)
+_EVENT_AT = re.compile(r"\b(?:(oggi|domani)\s+)?alle(?:\s+ore)?\s+([01]?\d|2[0-3])(?:(?:[:.]|\s+e\s+)([0-5]\d|mezz[ao]))?(?:\s+di\s+(oggi|domani))?\b", re.I)
+_EVENT_NAME = re.compile(r"\b(?:chiamat[oa]|intitolat[oa]|che si chiama|dal titolo|con (?:il )?(?:nome|titolo))\s+(.+?)"
+                         r"(?=\s+(?:fra|tra|alle|domani|oggi|su google|sul (?:mio )?calendario|nel (?:mio )?calendario)\b|\Z)", re.I)
+
+
+def _event(phrase):
+    if not _EVENT.search(phrase):
+        return None
+    name = _EVENT_NAME.search(phrase)
+    if not name:
+        return None                                   # senza nome o con cose in più decide il modello
+    args = {"title": name.group(1).strip().strip('"«»“”')}
+    rest = phrase[:name.start()] + " " + phrase[name.end():]
+    soon, at = _EVENT_IN.search(rest), _EVENT_AT.search(rest)
+    if soon:
+        amount = soon.group(1).lower().strip(" '’")
+        value = 0.5 if amount == "mezz" else float(_NUMBERS.get(amount, amount))
+        args["in_minutes"] = value * 60 if soon.group(2).lower().startswith("or") else value
+    elif at:
+        minute = (at.group(3) or "00").lower()
+        args["time"] = f"{int(at.group(2))}:{'30' if minute.startswith('mezz') else minute}"
+        day = at.group(1) or at.group(4) or ("domani" if re.search(r"\bdomani\b", rest, re.I) else "")
+        if day:
+            args["date"] = day.lower()
+    else:
+        return None
+    return "calendar_event", args, None
+
+
 def clean(text, name=""):
     """La frase senza "ehi Nexus", "per favore" e punteggiatura."""
     prefix = re.compile(_PREFIX.format(name=re.escape(name or "nexus")), re.I)
@@ -143,6 +176,9 @@ def match(text, name="", cfg=None, find_app=None):
     phrase = clean(text, name)
     if not phrase or len(phrase) > 90:
         return None
+    event = _event(phrase)
+    if event:
+        return event
     timer = _timers(phrase)
     if timer:
         return timer

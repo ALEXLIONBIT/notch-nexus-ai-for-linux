@@ -44,6 +44,8 @@ Con un clic diventa un **casco robot a schermo intero** con il volto a LED, comp
   passano alle finestre sotto. Ha figure pronte (pupazzo di neve, albero di Natale, casa, gatto, cane, bicicletta…); il
   resto lo disegna il modello, e con un modello piccolo viene più approssimativo
 - **"Cos'è questo?"** (GNOME): indica col mouse e chiedi; guarda da vicino la zona attorno al puntatore
+- **Google Calendar**: "crea un evento fra un'ora chiamato Marco" apre l'evento già compilato nel browser e lo salva
+  (subito, senza il modello; serve essere entrati con Google nel browser)
 - **App in primo piano** (GNOME): "apri la calcolatrice" o "metti Calendar sullo schermo" la mostrano davanti alle altre
 - **Finestre**: "metti Firefox a destra e LibreOffice Writer a sinistra", massimizza, riduci, chiudi
   (tramite script KWin; le app non aperte vengono aperte da sole)

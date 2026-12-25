@@ -27,7 +27,7 @@ CONTROLS = SCREEN - {"ui_elements", "show_on_screen", "draw_on_screen", "draw_pi
 # strumenti che un compito alla volta (oltre allo schermo): installazioni e TV
 EXCLUSIVE = SCREEN | {"install_app", "steam_game", "cast_screen", "stop_cast"}
 # strumenti che aprono finestre: le finestre nuove vanno sul desktop del compito
-OPENERS = {"open_app", "open_url", "web_search", "open_folder", "open_file", "steam_game"}
+OPENERS = {"calendar_event", "open_app", "open_url", "web_search", "open_folder", "open_file", "steam_game"}
 BROWSERS = ["firefox", "chrom", "brave", "edge", "vivaldi", "opera", "librewolf", "zen", "falkon", "epiphany"]
 FILE_MANAGERS = ["dolphin", "nautilus", "nemo", "thunar", "caja", "pcmanfm", "files", "explorer"]
 
